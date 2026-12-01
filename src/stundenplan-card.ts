@@ -1089,6 +1089,7 @@ const v = (D = class extends U {
       trim_empty_rows: !1,
       hidden_subjects: [],
       subject_aliases: [],
+      show_subject_label: !1,
       subject_colors: [],
       merge_double_lessons: !1,
       equal_column_widths: !1,
@@ -1196,6 +1197,7 @@ const v = (D = class extends U {
       trim_empty_rows: t.trim_empty_rows ?? e.trim_empty_rows,
       hidden_subjects: normalizeHiddenSubjects(t.hidden_subjects),
       subject_aliases: normalizeSubjectAliases(t.subject_aliases),
+      show_subject_label: E(t.show_subject_label, !1),
       subject_colors: normalizeSubjectColors(t.subject_colors),
       dated_entries: Array.isArray(t.dated_entries) ? t.dated_entries : [],
       show_upcoming_notes: E(t.show_upcoming_notes, !1),
@@ -1429,7 +1431,9 @@ const v = (D = class extends U {
     if (!entries?.length) return details;
     return details.map(detail => {
       const text = applyDatedEntries(detail.text, row, day, date, entries).text;
-      return { ...detail, text, subject: text.split("\n")[0] };
+      const subject = text.split("\n")[0];
+      // A dated replacement must not be hidden by the source's course label.
+      return { ...detail, text, subject, ...(subject !== detail.subject ? {subject_label:""} : {}) };
     });
   }
   getTypographyStyle(t) {
@@ -1900,7 +1904,7 @@ const v = (D = class extends U {
       if (!v) return d``;
       const detail = explicit ?? findCellDetails(v, cellDetails);
       if (detail) return d`<div class="cellWrap">
-        <div class="fach">${displaySubject(detail.subject, e.subject_aliases)}</div>
+        <div class="fach">${displaySubject(detail.subject, e.subject_aliases, e.show_subject_label ? detail.subject_label : "")}</div>
         ${detail.teachers.map(value => d`<div class="lehrer">${value}</div>`)}
         ${detail.rooms.map(value => d`<div class="raum">${value}</div>`)}
         ${detail.notes.length ? d`<div class="notes">${detail.notes.map(line =>
@@ -2961,6 +2965,9 @@ const ut = class ut extends U {
       this.shadowRoot.querySelector('.aliasForm input')?.focus();
     };
     return d`<div class="datedFields">
+      ${(this._config.source_type ?? "manual") !== "manual" || this._config.show_subject_label ? d`
+        ${this.renderToggle("show_subject_label", "Kursbezeichnung anzeigen")}
+        <div class="hint">Optional aus der Stundenplan Suite mit der neuen Schulmanager-Anbindung (Schulmanager ab v0.14.0). Ohne Kursbezeichnung bleibt der Fachname sichtbar. Eigene Umbenennungen haben Vorrang; Filter und Fachfarben bleiben unverändert.</div><hr>` : f}
       <strong>Dauerhaft umbenennen</strong>
       <div class="hint">In jeder Woche einen anderen Namen anzeigen, z. B. BSS → Sport. Filter und Fachfarben verwenden weiterhin das ursprüngliche Kürzel.</div>
       ${rules.map(rule => d`<div class="aliasRule"><button type="button" class="spBtn" aria-label=${"Umbenennung bearbeiten: " + rule.subject} @click=${() => edit(rule)}>${rule.subject} → ${rule.name}</button>
@@ -4604,14 +4611,14 @@ $([
 ], ht.prototype, "_open", 2);
 customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Xt);
 customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", ht);
-window.__STUNDENPLAN_CARD_VERSION = "v3.11.0";
+window.__STUNDENPLAN_CARD_VERSION = "v3.12.0";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.11.0 (marker: STUNDENPLAN_CARD_v3.11.0)",
+  description: "Stundenplan Card v3.12.0 (marker: STUNDENPLAN_CARD_v3.12.0)",
   preview: !0
 });
 export {

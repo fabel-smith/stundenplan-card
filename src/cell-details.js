@@ -7,6 +7,8 @@ export function normalizeCellDetails(value) {
         !['rooms', 'teachers', 'notes'].every(key => Array.isArray(value[key]) &&
           value[key].every(item => typeof item === 'string'))) return null;
     return { text: value.text, subject: value.subject,
+      ...(typeof value.subject_label === 'string' && value.subject_label.trim() &&
+        !/[\r\n]/.test(value.subject_label) ? {subject_label:value.subject_label.trim()} : {}),
       rooms: [...value.rooms], teachers: [...value.teachers], notes: [...value.notes] };
   };
   for (const day of ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']) {

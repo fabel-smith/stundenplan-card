@@ -61,3 +61,26 @@ for (const [original, display] of [['BSS','Sport'], ['bss','Sport'], ['BSS2','BS
   assert.equal(plain(methods.renderCell(original, config)), display);
 assert.equal(plain(methods.renderCell('BSS\n\nBSC',config)), 'Sport BSC');
 console.log('Structured cell details: named rooms, multiple/missing roles, parallel courses, changes, validation and legacy fallback passed.');
+
+const labeled = {...a, subject_label:'Kunstkurs 1'};
+assert.equal(plain(render(labeled)), 'Ku Gu Werk');
+const labelConfig = {show_subject_label:true};
+const renderLabel = (item, config=labelConfig, changes=[]) =>
+  plain(methods.renderCell(item.text, config, false, '', changes, [item]));
+assert.equal(renderLabel(labeled), 'Kunstkurs 1 Gu Werk');
+assert.equal(renderLabel(a), 'Ku Gu Werk');
+assert.equal(renderLabel(labeled, {...labelConfig,subject_aliases:[{subject:'Ku',name:'Mein Fach'}]}), 'Mein Fach Gu Werk');
+for (const value of [null, 42, {}, '', '  ', 'Bad\nLabel']) {
+  assert.equal(normalizeCellDetails({Mo:[{...a,subject_label:value}]}).Mo[0].subject_label,undefined);
+  assert.equal(renderLabel({...a,subject_label:value}), 'Ku Gu Werk');
+}
+assert.equal(normalizeCellDetails({Mo:[{...a,subject_label:' Kunstkurs 1 '}]}).Mo[0].subject_label,'Kunstkurs 1');
+const labeledChange = {...detail('Ev (geändert)', ['R11a'], ['SB']),subject_label:'Religionskurs',original:labeled};
+assert.equal(renderLabel(labeledChange,labelConfig,[{current:labeledChange.text,original:a.text}]),
+  'Bisher Kunstkurs 1 Gu Werk Jetzt Religionskurs (geändert) SB R11a');
+assert.equal(displaySubject('Entfällt: Sp',[],'WU Klettern'),'Entfällt: WU Klettern');
+assert.equal(displaySubject('Sp ⚠',[],'WU Klettern'),'WU Klettern ⚠');
+const replacedLabel = dated({days:['Mo']},{time:'1.',cell_details:{Mo:[labeled]}},0,new Date(2026,10,2,12),rules)[0];
+assert.equal(renderLabel(replacedLabel),'Sport Gu Werk');
+assert.equal(labeled.subject_label,'Kunstkurs 1');
+console.log('Optional course labels: default off, fallback, alias precedence, original, status and dated replacements passed.');

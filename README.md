@@ -30,6 +30,10 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
+> **Neu ab v3.12.0:** Die Karte kann optional die Kursbezeichnungen der Schule
+> anzeigen. Dafür braucht sie **Suite v0.5.0** mit direkter Schulmanager-Anbindung
+> und **Schulmanager Online ab v0.14.0**. [Details und Update](RELEASE_NOTES_3.12.0.md).
+
 > **Neu ab v3.11.0:** [Ferienkalender](docs/HOLIDAYS.md), geteilte Fachwechsel,
 > transparente Suite-Kursfilter und Wochenwechsel ab Samstag oder Sonntag.
 > Unter **Fachnamen & Abweichungen** lassen sich Kürzel dauerhaft umbenennen
@@ -364,6 +368,21 @@ Filter, Fachfarben und datierte Abweichungen verwenden weiterhin das Originalkü
 subject_aliases:
   - subject: BSS
     name: Sport
+```
+
+**Kursbezeichnung anzeigen (ab v3.12.0):** Unter
+**Fachnamen & Abweichungen** kann optional die Schulbezeichnung angezeigt werden,
+z. B. „WU Klettern“ statt „Sp“. Standardmäßig ist die Option ausgeschaltet.
+Voraussetzung ist die Suite ab v0.5.0 mit der direkten
+Schulmanager-Anbindung und Schulmanager Online ab v0.14.0. Die Bezeichnung wird
+über die datumsgebundene Suite-Ansicht geliefert, nicht aus dem Zelltext erraten.
+Fehlt sie, bleibt der bisherige Fachname sichtbar. Eigene Umbenennungen und
+datierte Ersetzungen haben Vorrang. Filter und Fachfarben verwenden weiterhin
+das ursprüngliche Fach. Bei rein manuellen Plänen wird der zusätzliche Schalter
+standardmäßig nicht angeboten.
+
+```yaml
+show_subject_label: true
 ```
 
 **Inhalte filtern** schlägt Fachnamen aus der aktuell verfügbaren Quelle vor.
