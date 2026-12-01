@@ -1,5 +1,4 @@
-// Read-only explanation of upstream exclusions, never a second subject filter.
-export function suiteFilterInfo(hass, config, activeWeek) {
+export function timetableSourceAttributes(hass, config, activeWeek) {
   const type = config?.source_type;
   if (type !== "entity" && type !== "sensor") return null;
   let entity = type === "entity"
@@ -11,7 +10,12 @@ export function suiteFilterInfo(hass, config, activeWeek) {
   }
   const state = hass?.states?.[String(entity ?? "").trim()];
   if (!state || ["unavailable", "unknown"].includes(state.state)) return null;
-  const attrs = state.attributes;
+  return state.attributes ?? null;
+}
+
+// Read-only explanation of upstream exclusions, never a second subject filter.
+export function suiteFilterInfo(hass, config, activeWeek) {
+  const attrs = timetableSourceAttributes(hass, config, activeWeek);
   const meta = attrs?.meta;
   if (attrs?.provider !== "schulmanager" || meta?.source_interface !== "get_schedule") return null;
   // Older Suite test builds identify the interface but do not publish exclusions.

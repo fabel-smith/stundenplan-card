@@ -80,7 +80,7 @@ function $i(t, e = D(/* @__PURE__ */ new Date())) {
     detail: `${a}${r.length ? ` · ${r.join(", ")}${r.length === 1 ? ". Stunde" : ". Stunden"}` : ""}${t?.enabled === !1 ? " · inaktiv" : ""}`
   };
 }
-function nn(t, e, i = D(/* @__PURE__ */ new Date())) {
+function sn(t, e, i = D(/* @__PURE__ */ new Date())) {
   const n = /* @__PURE__ */ new Map();
   for (const s of t.filter(pe)) for (const r of s.dates) {
     if (r < i) continue;
@@ -139,11 +139,11 @@ function Qe(t, e, i, n, s) {
   return r.text = r.text.split(/\r?\n\s*\r?\n/).map((h) => {
     const u = h.split(/\r?\n/), p = zt(u[0]);
     if (!p || /^[-\u2013\u2014]+$/.test(p)) return h;
-    const f = s.filter((v) => !pe(v) && v.dates.includes(a) && v.subject === p && (!v.periods.length || v.periods.includes(o)));
-    if (!f.length) return h;
-    const k = /entfällt|fällt\s+aus|ausfall|abgesagt|cancel(?:led|ed)|vertretung|ersatz|verlegt|\bstatt\b|geändert/i.test(h), S = [...new Set(f.filter((v) => v.action === "replace").map((v) => v.text))];
+    const m = s.filter((v) => !pe(v) && v.dates.includes(a) && v.subject === p && (!v.periods.length || v.periods.includes(o)));
+    if (!m.length) return h;
+    const k = /entfällt|fällt\s+aus|ausfall|abgesagt|cancel(?:led|ed)|vertretung|ersatz|verlegt|\bstatt\b|geändert/i.test(h), S = [...new Set(m.filter((v) => v.action === "replace").map((v) => v.text))];
     !k && S.length === 1 && (u[0] = S[0]), !k && S.length > 1 && d({ text: "Widersprüchliche Fachwechsel: Original bleibt." });
-    for (const v of f) v.action === "note" && d({
+    for (const v of m) v.action === "note" && d({
       text: v.text,
       ...v.color ? { color: v.color } : {},
       ...v.background ? { background: v.background } : {}
@@ -154,20 +154,20 @@ function Qe(t, e, i, n, s) {
 
 `), r.notes = [...l.values()], r;
 }
-function sn(t) {
+function rn(t) {
   const e = t.split(",").map((i) => i.trim());
   return e.every((i) => /^[1-9][0-9]?$/.test(i) || /^[\p{L}][\p{L}\p{M}\p{N} _./&()+-]{0,63}$/u.test(i)) ? [...new Set(e.map(he))].sort((i, n) => i.localeCompare(n, "de", { numeric: !0 })) : null;
 }
-function rn(t = /* @__PURE__ */ new Date()) {
+function an(t = /* @__PURE__ */ new Date()) {
   const e = new Date(t.getFullYear(), t.getMonth(), t.getDate()), i = new Date(e);
   return i.setDate(i.getDate() + 60), { start: e.toISOString(), end: i.toISOString(), first: D(e), last: D(i) };
 }
-function an(t, e) {
+function on(t, e) {
   if (!Array.isArray(t)) throw new Error("Invalid calendar response");
   const i = /* @__PURE__ */ new Map();
   let n = 0;
   for (const s of t) {
-    const r = s?.start?.date, a = s?.end?.date, o = typeof s?.summary == "string" ? s.summary.trim() : "", l = /^([^\r\n]+?)[ \t]*\[([^\[\]\r\n]+)\]$/.exec(o), d = l ? sn(l[2]) : null;
+    const r = s?.start?.date, a = s?.end?.date, o = typeof s?.summary == "string" ? s.summary.trim() : "", l = /^([^\r\n]+?)[ \t]*\[([^\[\]\r\n]+)\]$/.exec(o), d = l ? rn(l[2]) : null;
     if (!se(r) || !se(a) || s.start.dateTime || s.end.dateTime || Date.parse(a) - Date.parse(r) !== 864e5 || !l || !d || !l[1].trim()) {
       n++;
       continue;
@@ -186,7 +186,7 @@ function an(t, e) {
 }
 class ki {
   constructor(e, i = {}) {
-    this.changed = e, this.parse = i.parse ?? an, this.messages = i.messages ?? {
+    this.changed = e, this.parse = i.parse ?? on, this.messages = i.messages ?? {
       unavailable: "Kalender nicht verfügbar; Kalendertermine werden nicht angezeigt.",
       failed: "Kalender konnte nicht geladen werden. Erneuter Versuch in einer Minute; manuelle Termine bleiben erhalten.",
       ignored: (n) => `${n} ${n === 1 ? "Kalendertermin" : "Kalendertermine"} ohne unterstützte Tages-/Stundenangabe übersprungen.`
@@ -198,7 +198,7 @@ class ki {
   displayWarnings(e) {
     return e && this.ignored ? [...this.warnings, this.messages.ignored(this.ignored)] : this.warnings;
   }
-  async update(e, i, n = /* @__PURE__ */ new Date(), s = rn(n)) {
+  async update(e, i, n = /* @__PURE__ */ new Date(), s = an(n)) {
     const r = i ? `${i}|${s.first}|${s.last}` : "";
     if (r !== this.key && (this.reset(), this.key = r, this.changed()), !i || !e) return;
     const a = e.states?.[i];
@@ -213,8 +213,8 @@ class ki {
     try {
       const g = new URLSearchParams({ start: s.start, end: s.end }), h = await Promise.race([
         e.callApi("GET", `calendars/${encodeURIComponent(i)}?${g}`),
-        new Promise((p, f) => {
-          d = setTimeout(() => f(new Error("Calendar timeout")), 2e4);
+        new Promise((p, m) => {
+          d = setTimeout(() => m(new Error("Calendar timeout")), 2e4);
         })
       ]);
       if (l !== this.generation) return;
@@ -248,11 +248,11 @@ function Ne(t) {
 `) : [];
   return [...new Set(e.filter((i) => typeof i == "string" && i.trim() && i.length <= 200 && !/[\r\n]/.test(i.trim())).map(qe))].sort();
 }
-function on(t, e = /* @__PURE__ */ new Date()) {
+function ln(t, e = /* @__PURE__ */ new Date()) {
   const i = t.map(D).filter(Boolean).sort(), n = i[0] || D(e), s = i.at(-1) || n, r = /* @__PURE__ */ new Date(`${n}T00:00:00`), a = /* @__PURE__ */ new Date(`${s}T00:00:00`);
   return a.setDate(a.getDate() + 1), { start: r.toISOString(), end: a.toISOString(), first: n, last: D(a) };
 }
-function ln(t, e, i = []) {
+function cn(t, e, i = []) {
   if (!Array.isArray(t)) throw new Error("Invalid holiday calendar response");
   const n = /* @__PURE__ */ new Set([...Si.map(qe), ...Ne(i)]), s = /* @__PURE__ */ new Map();
   let r = 0;
@@ -270,17 +270,17 @@ function ln(t, e, i = []) {
   }
   return { entries: [...s.values()].sort((a, o) => a.start.localeCompare(o.start) || a.title.localeCompare(o.title)), ignored: r };
 }
-function cn(t, e) {
+function dn(t, e) {
   const i = D(e);
   return i ? t.filter((n) => n.start <= i && i < n.end) : [];
 }
-function dn(t) {
+function un(t) {
   const e = /* @__PURE__ */ new Date(`${t.end}T12:00:00`);
   e.setDate(e.getDate() - 1);
   const i = (s) => s.split("-").reverse().join("."), n = D(e);
   return t.start === n ? i(n) : `${i(t.start)} – ${i(n)}`;
 }
-class un extends ki {
+class hn extends ki {
   constructor(e) {
     super(e, {
       messages: {
@@ -292,7 +292,7 @@ class un extends ki {
   }
   async update(e, i, n, s = [], r = /* @__PURE__ */ new Date()) {
     const a = Ne(s), o = JSON.stringify(a);
-    return o !== this.titlesKey && (this.reset(), this.titlesKey = o), this.parse = (l, d) => ln(l, d, a), super.update(e, i, r, on(n, r));
+    return o !== this.titlesKey && (this.reset(), this.titlesKey = o), this.parse = (l, d) => cn(l, d, a), super.update(e, i, r, ln(n, r));
   }
 }
 function le(t) {
@@ -309,16 +309,16 @@ function Ai(t) {
     color: ni(e.color)
   })) : [];
 }
-function hn(t, e) {
+function pn(t, e) {
   const i = String(t ?? "").trim().split(/\r?\n/, 1)[0], n = i.replace(/(?:\s*[❌🔁🚪📝⚠✗↔]\uFE0F?)+$/u, "").trim();
   return e?.find((r) => r.subject && le(r.subject) === le(i)) ?? e?.find((r) => r.subject && le(r.subject) === le(n)) ?? null;
 }
 function si(t, e) {
-  const i = hn(t, e);
+  const i = pn(t, e);
   return (i?.background ? `background:${i.background};` : "") + (i?.color ? `color:${i.color};` : "");
 }
 const Di = /(?<![\d:])((?:[01]?\d|2[0-3]):[0-5]\d)(?::[0-5]\d)?\s*[-\u2013\u2014]\s*((?:[01]?\d|2[0-3]):[0-5]\d)(?::[0-5]\d)?(?![\d:])/, ri = (t) => String(t ?? "").trim().replace(/^((?:[01]?\d|2[0-3]):[0-5]\d):[0-5]\d$/, "$1");
-function pn(t) {
+function gn(t) {
   const e = String(t ?? "").match(Di);
   return e ? { start: e[1], end: e[2] } : {};
 }
@@ -330,18 +330,20 @@ function ai(t, e, i) {
   }
   return { label: n, range: e && i ? `${ri(e)}–${ri(i)}` : "" };
 }
-function gn(t, e, i) {
+function Ci(t, e, i) {
   const n = e?.source_type;
   if (n !== "entity" && n !== "sensor") return null;
   let s = n === "entity" ? e.source_entity_integration || e.source_entity : e.source_entity_legacy || e.source_entity;
   e.week_mode && e.week_mode !== "off" && (s = (i === "A" ? e.source_entity_a : i === "B" ? e.source_entity_b : null) || s);
   const r = t?.states?.[String(s ?? "").trim()];
-  if (!r || ["unavailable", "unknown"].includes(r.state)) return null;
-  const a = r.attributes, o = a?.meta;
-  if (a?.provider !== "schulmanager" || o?.source_interface !== "get_schedule") return null;
-  if (!Array.isArray(o.excluded_courses)) return { courses: null };
-  const l = /* @__PURE__ */ new Set();
-  return { courses: o.excluded_courses.flatMap((d) => !d || typeof d.id != "string" || !d.id.trim() || l.has(d.id) ? [] : (l.add(d.id), [{ id: d.id, label: typeof d.label == "string" && d.label.trim() ? d.label.trim() : `Kurs ${d.id}` }])) };
+  return !r || ["unavailable", "unknown"].includes(r.state) ? null : r.attributes ?? null;
+}
+function mn(t, e, i) {
+  const n = Ci(t, e, i), s = n?.meta;
+  if (n?.provider !== "schulmanager" || s?.source_interface !== "get_schedule") return null;
+  if (!Array.isArray(s.excluded_courses)) return { courses: null };
+  const r = /* @__PURE__ */ new Set();
+  return { courses: s.excluded_courses.flatMap((a) => !a || typeof a.id != "string" || !a.id.trim() || r.has(a.id) ? [] : (r.add(a.id), [{ id: a.id, label: typeof a.label == "string" && a.label.trim() ? a.label.trim() : `Kurs ${a.id}` }])) };
 }
 function xt(t) {
   const e = new Date(t);
@@ -354,7 +356,7 @@ function fn(t, e = /* @__PURE__ */ new Date()) {
 function $t(t) {
   return JSON.stringify([!!t.break, t.time ?? "", t.start ?? "", t.end ?? ""]);
 }
-class mn {
+class _n {
   constructor(e) {
     this.changed = e, this.reset();
   }
@@ -396,7 +398,7 @@ class mn {
     }
   }
 }
-function _n(t) {
+function bn(t) {
   const e = {}, i = (n) => !n || typeof n.text != "string" || !n.text.trim() || typeof n.subject != "string" || !n.subject.trim() || !["rooms", "teachers", "notes"].every((s) => Array.isArray(n[s]) && n[s].every((r) => typeof r == "string")) ? null : {
     text: n.text,
     subject: n.subject,
@@ -420,8 +422,8 @@ function kt(t, e) {
 `), n = e.filter((s) => i(s.text) === i(t));
   return n.length !== 1 ? null : n[0];
 }
-const bn = "data:image/png;base64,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";
-function Ci(t) {
+const yn = "data:image/png;base64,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";
+function Ei(t) {
   const e = /* @__PURE__ */ new Map();
   for (const i of Array.isArray(t) ? t : []) {
     const n = typeof i?.subject == "string" ? i.subject.trim() : "", s = typeof i?.name == "string" ? i.name.trim() : "";
@@ -429,7 +431,7 @@ function Ci(t) {
   }
   return [...e.values()];
 }
-function Le(t, e, i = "") {
+function Je(t, e, i = "") {
   if (!t) return t;
   const n = typeof i == "string" && !/[\r\n]/.test(i) ? i.trim() : "";
   if (!e?.length && !n) return t;
@@ -439,7 +441,7 @@ function Le(t, e, i = "") {
   return l ? (s || "") + l + a : t;
 }
 const Ge = globalThis, Ft = Ge.ShadowRoot && (Ge.ShadyCSS === void 0 || Ge.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, Rt = /* @__PURE__ */ Symbol(), oi = /* @__PURE__ */ new WeakMap();
-let Ei = class {
+let Ti = class {
   constructor(t, e, i) {
     if (this._$cssResult$ = !0, i !== Rt) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
     this.cssText = t, this.t = e;
@@ -457,14 +459,14 @@ let Ei = class {
     return this.cssText;
   }
 };
-const yn = (t) => new Ei(typeof t == "string" ? t : t + "", void 0, Rt), Ti = (t, ...e) => {
+const wn = (t) => new Ti(typeof t == "string" ? t : t + "", void 0, Rt), ji = (t, ...e) => {
   const i = t.length === 1 ? t[0] : e.reduce((n, s, r) => n + ((a) => {
     if (a._$cssResult$ === !0) return a.cssText;
     if (typeof a == "number") return a;
     throw Error("Value passed to 'css' function must be a 'css' function result: " + a + ". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.");
   })(s) + t[r + 1], t[0]);
-  return new Ei(i, t, Rt);
-}, wn = (t, e) => {
+  return new Ti(i, t, Rt);
+}, vn = (t, e) => {
   if (Ft) t.adoptedStyleSheets = e.map((i) => i instanceof CSSStyleSheet ? i : i.styleSheet);
   else for (const i of e) {
     const n = document.createElement("style"), s = Ge.litNonce;
@@ -473,11 +475,11 @@ const yn = (t) => new Ei(typeof t == "string" ? t : t + "", void 0, Rt), Ti = (t
 }, li = Ft ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
   let i = "";
   for (const n of e.cssRules) i += n.cssText;
-  return yn(i);
-})(t) : t, { is: vn, defineProperty: xn, getOwnPropertyDescriptor: $n, getOwnPropertyNames: kn, getOwnPropertySymbols: Sn, getPrototypeOf: An } = Object, ne = globalThis, ci = ne.trustedTypes, Dn = ci ? ci.emptyScript : "", Cn = ne.reactiveElementPolyfillSupport, Re = (t, e) => t, ct = { toAttribute(t, e) {
+  return wn(i);
+})(t) : t, { is: xn, defineProperty: $n, getOwnPropertyDescriptor: kn, getOwnPropertyNames: Sn, getOwnPropertySymbols: An, getPrototypeOf: Dn } = Object, ne = globalThis, ci = ne.trustedTypes, Cn = ci ? ci.emptyScript : "", En = ne.reactiveElementPolyfillSupport, Re = (t, e) => t, ct = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
-      t = t ? Dn : null;
+      t = t ? Cn : null;
       break;
     case Object:
     case Array:
@@ -502,9 +504,9 @@ const yn = (t) => new Ei(typeof t == "string" ? t : t + "", void 0, Rt), Ti = (t
       }
   }
   return i;
-} }, Bt = (t, e) => !vn(t, e), di = { attribute: !0, type: String, converter: ct, reflect: !1, useDefault: !1, hasChanged: Bt };
+} }, Bt = (t, e) => !xn(t, e), di = { attribute: !0, type: String, converter: ct, reflect: !1, useDefault: !1, hasChanged: Bt };
 Symbol.metadata ?? (Symbol.metadata = /* @__PURE__ */ Symbol("metadata")), ne.litPropertyMetadata ?? (ne.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
-let me = class extends HTMLElement {
+let fe = class extends HTMLElement {
   static addInitializer(t) {
     this._$Ei(), (this.l ?? (this.l = [])).push(t);
   }
@@ -514,11 +516,11 @@ let me = class extends HTMLElement {
   static createProperty(t, e = di) {
     if (e.state && (e.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(t) && ((e = Object.create(e)).wrapped = !0), this.elementProperties.set(t, e), !e.noAccessor) {
       const i = /* @__PURE__ */ Symbol(), n = this.getPropertyDescriptor(t, i, e);
-      n !== void 0 && xn(this.prototype, t, n);
+      n !== void 0 && $n(this.prototype, t, n);
     }
   }
   static getPropertyDescriptor(t, e, i) {
-    const { get: n, set: s } = $n(this.prototype, t) ?? { get() {
+    const { get: n, set: s } = kn(this.prototype, t) ?? { get() {
       return this[e];
     }, set(r) {
       this[e] = r;
@@ -533,13 +535,13 @@ let me = class extends HTMLElement {
   }
   static _$Ei() {
     if (this.hasOwnProperty(Re("elementProperties"))) return;
-    const t = An(this);
+    const t = Dn(this);
     t.finalize(), t.l !== void 0 && (this.l = [...t.l]), this.elementProperties = new Map(t.elementProperties);
   }
   static finalize() {
     if (this.hasOwnProperty(Re("finalized"))) return;
     if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(Re("properties"))) {
-      const e = this.properties, i = [...kn(e), ...Sn(e)];
+      const e = this.properties, i = [...Sn(e), ...An(e)];
       for (const n of i) this.createProperty(n, e[n]);
     }
     const t = this[Symbol.metadata];
@@ -585,7 +587,7 @@ let me = class extends HTMLElement {
   }
   createRenderRoot() {
     const t = this.shadowRoot ?? this.attachShadow(this.constructor.shadowRootOptions);
-    return wn(t, this.constructor.elementStyles), t;
+    return vn(t, this.constructor.elementStyles), t;
   }
   connectedCallback() {
     this.renderRoot ?? (this.renderRoot = this.createRenderRoot()), this.enableUpdating(!0), this._$EO?.forEach((t) => t.hostConnected?.());
@@ -685,43 +687,43 @@ let me = class extends HTMLElement {
   firstUpdated(t) {
   }
 };
-me.elementStyles = [], me.shadowRootOptions = { mode: "open" }, me[Re("elementProperties")] = /* @__PURE__ */ new Map(), me[Re("finalized")] = /* @__PURE__ */ new Map(), Cn?.({ ReactiveElement: me }), (ne.reactiveElementVersions ?? (ne.reactiveElementVersions = [])).push("2.1.2");
-const Be = globalThis, ui = (t) => t, dt = Be.trustedTypes, hi = dt ? dt.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, ji = "$lit$", te = `lit$${Math.random().toFixed(9).slice(2)}$`, Mi = "?" + te, En = `<${Mi}>`, ge = document, Oe = () => ge.createComment(""), He = (t) => t === null || typeof t != "object" && typeof t != "function", Pt = Array.isArray, Tn = (t) => Pt(t) || typeof t?.[Symbol.iterator] == "function", St = `[ 	
-\f\r]`, je = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, pi = /-->/g, gi = />/g, oe = RegExp(`>|${St}(?:([^\\s"'>=/]+)(${St}*=${St}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), fi = /'/g, mi = /"/g, zi = /^(?:script|style|textarea|title)$/i, jn = (t) => (e, ...i) => ({ _$litType$: t, strings: e, values: i }), c = jn(1), we = /* @__PURE__ */ Symbol.for("lit-noChange"), _ = /* @__PURE__ */ Symbol.for("lit-nothing"), _i = /* @__PURE__ */ new WeakMap(), ce = ge.createTreeWalker(ge, 129);
-function Fi(t, e) {
+fe.elementStyles = [], fe.shadowRootOptions = { mode: "open" }, fe[Re("elementProperties")] = /* @__PURE__ */ new Map(), fe[Re("finalized")] = /* @__PURE__ */ new Map(), En?.({ ReactiveElement: fe }), (ne.reactiveElementVersions ?? (ne.reactiveElementVersions = [])).push("2.1.2");
+const Be = globalThis, ui = (t) => t, dt = Be.trustedTypes, hi = dt ? dt.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, Mi = "$lit$", te = `lit$${Math.random().toFixed(9).slice(2)}$`, zi = "?" + te, Tn = `<${zi}>`, ge = document, Oe = () => ge.createComment(""), He = (t) => t === null || typeof t != "object" && typeof t != "function", Pt = Array.isArray, jn = (t) => Pt(t) || typeof t?.[Symbol.iterator] == "function", St = `[ 	
+\f\r]`, Me = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, pi = /-->/g, gi = />/g, oe = RegExp(`>|${St}(?:([^\\s"'>=/]+)(${St}*=${St}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), mi = /'/g, fi = /"/g, Fi = /^(?:script|style|textarea|title)$/i, Mn = (t) => (e, ...i) => ({ _$litType$: t, strings: e, values: i }), c = Mn(1), ve = /* @__PURE__ */ Symbol.for("lit-noChange"), _ = /* @__PURE__ */ Symbol.for("lit-nothing"), _i = /* @__PURE__ */ new WeakMap(), ce = ge.createTreeWalker(ge, 129);
+function Ri(t, e) {
   if (!Pt(t) || !t.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return hi !== void 0 ? hi.createHTML(e) : e;
 }
-const Mn = (t, e) => {
+const zn = (t, e) => {
   const i = t.length - 1, n = [];
-  let s, r = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", a = je;
+  let s, r = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", a = Me;
   for (let o = 0; o < i; o++) {
     const l = t[o];
     let d, g, h = -1, u = 0;
-    for (; u < l.length && (a.lastIndex = u, g = a.exec(l), g !== null); ) u = a.lastIndex, a === je ? g[1] === "!--" ? a = pi : g[1] !== void 0 ? a = gi : g[2] !== void 0 ? (zi.test(g[2]) && (s = RegExp("</" + g[2], "g")), a = oe) : g[3] !== void 0 && (a = oe) : a === oe ? g[0] === ">" ? (a = s ?? je, h = -1) : g[1] === void 0 ? h = -2 : (h = a.lastIndex - g[2].length, d = g[1], a = g[3] === void 0 ? oe : g[3] === '"' ? mi : fi) : a === mi || a === fi ? a = oe : a === pi || a === gi ? a = je : (a = oe, s = void 0);
+    for (; u < l.length && (a.lastIndex = u, g = a.exec(l), g !== null); ) u = a.lastIndex, a === Me ? g[1] === "!--" ? a = pi : g[1] !== void 0 ? a = gi : g[2] !== void 0 ? (Fi.test(g[2]) && (s = RegExp("</" + g[2], "g")), a = oe) : g[3] !== void 0 && (a = oe) : a === oe ? g[0] === ">" ? (a = s ?? Me, h = -1) : g[1] === void 0 ? h = -2 : (h = a.lastIndex - g[2].length, d = g[1], a = g[3] === void 0 ? oe : g[3] === '"' ? fi : mi) : a === fi || a === mi ? a = oe : a === pi || a === gi ? a = Me : (a = oe, s = void 0);
     const p = a === oe && t[o + 1].startsWith("/>") ? " " : "";
-    r += a === je ? l + En : h >= 0 ? (n.push(d), l.slice(0, h) + ji + l.slice(h) + te + p) : l + te + (h === -2 ? o : p);
+    r += a === Me ? l + Tn : h >= 0 ? (n.push(d), l.slice(0, h) + Mi + l.slice(h) + te + p) : l + te + (h === -2 ? o : p);
   }
-  return [Fi(t, r + (t[i] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), n];
+  return [Ri(t, r + (t[i] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), n];
 };
 class We {
   constructor({ strings: e, _$litType$: i }, n) {
     let s;
     this.parts = [];
     let r = 0, a = 0;
-    const o = e.length - 1, l = this.parts, [d, g] = Mn(e, i);
+    const o = e.length - 1, l = this.parts, [d, g] = zn(e, i);
     if (this.el = We.createElement(d, n), ce.currentNode = this.el.content, i === 2 || i === 3) {
       const h = this.el.content.firstChild;
       h.replaceWith(...h.childNodes);
     }
     for (; (s = ce.nextNode()) !== null && l.length < o; ) {
       if (s.nodeType === 1) {
-        if (s.hasAttributes()) for (const h of s.getAttributeNames()) if (h.endsWith(ji)) {
-          const u = g[a++], p = s.getAttribute(h).split(te), f = /([.?@])?(.*)/.exec(u);
-          l.push({ type: 1, index: r, name: f[2], strings: p, ctor: f[1] === "." ? Fn : f[1] === "?" ? Rn : f[1] === "@" ? Bn : ut }), s.removeAttribute(h);
+        if (s.hasAttributes()) for (const h of s.getAttributeNames()) if (h.endsWith(Mi)) {
+          const u = g[a++], p = s.getAttribute(h).split(te), m = /([.?@])?(.*)/.exec(u);
+          l.push({ type: 1, index: r, name: m[2], strings: p, ctor: m[1] === "." ? Rn : m[1] === "?" ? Bn : m[1] === "@" ? Pn : ut }), s.removeAttribute(h);
         } else h.startsWith(te) && (l.push({ type: 6, index: r }), s.removeAttribute(h));
-        if (zi.test(s.tagName)) {
+        if (Fi.test(s.tagName)) {
           const h = s.textContent.split(te), u = h.length - 1;
           if (u > 0) {
             s.textContent = dt ? dt.emptyScript : "";
@@ -729,7 +731,7 @@ class We {
             s.append(h[u], Oe());
           }
         }
-      } else if (s.nodeType === 8) if (s.data === Mi) l.push({ type: 2, index: r });
+      } else if (s.nodeType === 8) if (s.data === zi) l.push({ type: 2, index: r });
       else {
         let h = -1;
         for (; (h = s.data.indexOf(te, h + 1)) !== -1; ) l.push({ type: 7, index: r }), h += te.length - 1;
@@ -742,13 +744,13 @@ class We {
     return n.innerHTML = e, n;
   }
 }
-function ve(t, e, i = t, n) {
-  if (e === we) return e;
+function xe(t, e, i = t, n) {
+  if (e === ve) return e;
   let s = n !== void 0 ? i._$Co?.[n] : i._$Cl;
   const r = He(e) ? void 0 : e._$litDirective$;
-  return s?.constructor !== r && (s?._$AO?.(!1), r === void 0 ? s = void 0 : (s = new r(t), s._$AT(t, i, n)), n !== void 0 ? (i._$Co ?? (i._$Co = []))[n] = s : i._$Cl = s), s !== void 0 && (e = ve(t, s._$AS(t, e.values), s, n)), e;
+  return s?.constructor !== r && (s?._$AO?.(!1), r === void 0 ? s = void 0 : (s = new r(t), s._$AT(t, i, n)), n !== void 0 ? (i._$Co ?? (i._$Co = []))[n] = s : i._$Cl = s), s !== void 0 && (e = xe(t, s._$AS(t, e.values), s, n)), e;
 }
-class zn {
+class Fn {
   constructor(e, i) {
     this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = i;
   }
@@ -765,7 +767,7 @@ class zn {
     for (; l !== void 0; ) {
       if (a === l.index) {
         let d;
-        l.type === 2 ? d = new Ue(r, r.nextSibling, this, e) : l.type === 1 ? d = new l.ctor(r, l.name, l.strings, this, e) : l.type === 6 && (d = new Pn(r, this, e)), this._$AV.push(d), l = n[++o];
+        l.type === 2 ? d = new Ue(r, r.nextSibling, this, e) : l.type === 1 ? d = new l.ctor(r, l.name, l.strings, this, e) : l.type === 6 && (d = new Nn(r, this, e)), this._$AV.push(d), l = n[++o];
       }
       a !== l?.index && (r = ce.nextNode(), a++);
     }
@@ -795,7 +797,7 @@ class Ue {
     return this._$AB;
   }
   _$AI(e, i = this) {
-    e = ve(this, e, i), He(e) ? e === _ || e == null || e === "" ? (this._$AH !== _ && this._$AR(), this._$AH = _) : e !== this._$AH && e !== we && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Tn(e) ? this.k(e) : this._(e);
+    e = xe(this, e, i), He(e) ? e === _ || e == null || e === "" ? (this._$AH !== _ && this._$AR(), this._$AH = _) : e !== this._$AH && e !== ve && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : jn(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -807,10 +809,10 @@ class Ue {
     this._$AH !== _ && He(this._$AH) ? this._$AA.nextSibling.data = e : this.T(ge.createTextNode(e)), this._$AH = e;
   }
   $(e) {
-    const { values: i, _$litType$: n } = e, s = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = We.createElement(Fi(n.h, n.h[0]), this.options)), n);
+    const { values: i, _$litType$: n } = e, s = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = We.createElement(Ri(n.h, n.h[0]), this.options)), n);
     if (this._$AH?._$AD === s) this._$AH.p(i);
     else {
-      const r = new zn(s, this), a = r.u(this.options);
+      const r = new Fn(s, this), a = r.u(this.options);
       r.p(i), this.T(a), this._$AH = r;
     }
   }
@@ -848,11 +850,11 @@ class ut {
   _$AI(e, i = this, n, s) {
     const r = this.strings;
     let a = !1;
-    if (r === void 0) e = ve(this, e, i, 0), a = !He(e) || e !== this._$AH && e !== we, a && (this._$AH = e);
+    if (r === void 0) e = xe(this, e, i, 0), a = !He(e) || e !== this._$AH && e !== ve, a && (this._$AH = e);
     else {
       const o = e;
       let l, d;
-      for (e = r[0], l = 0; l < r.length - 1; l++) d = ve(this, o[n + l], i, l), d === we && (d = this._$AH[l]), a || (a = !He(d) || d !== this._$AH[l]), d === _ ? e = _ : e !== _ && (e += (d ?? "") + r[l + 1]), this._$AH[l] = d;
+      for (e = r[0], l = 0; l < r.length - 1; l++) d = xe(this, o[n + l], i, l), d === ve && (d = this._$AH[l]), a || (a = !He(d) || d !== this._$AH[l]), d === _ ? e = _ : e !== _ && (e += (d ?? "") + r[l + 1]), this._$AH[l] = d;
     }
     a && !s && this.j(e);
   }
@@ -860,7 +862,7 @@ class ut {
     e === _ ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class Fn extends ut {
+class Rn extends ut {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -868,7 +870,7 @@ class Fn extends ut {
     this.element[this.name] = e === _ ? void 0 : e;
   }
 }
-class Rn extends ut {
+class Bn extends ut {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -876,12 +878,12 @@ class Rn extends ut {
     this.element.toggleAttribute(this.name, !!e && e !== _);
   }
 }
-class Bn extends ut {
+class Pn extends ut {
   constructor(e, i, n, s, r) {
     super(e, i, n, s, r), this.type = 5;
   }
   _$AI(e, i = this) {
-    if ((e = ve(this, e, i, 0) ?? _) === we) return;
+    if ((e = xe(this, e, i, 0) ?? _) === ve) return;
     const n = this._$AH, s = e === _ && n !== _ || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, r = e !== _ && (n === _ || s);
     s && this.element.removeEventListener(this.name, this, n), r && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
@@ -889,7 +891,7 @@ class Bn extends ut {
     typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
   }
 }
-class Pn {
+class Nn {
   constructor(e, i, n) {
     this.element = e, this.type = 6, this._$AN = void 0, this._$AM = i, this.options = n;
   }
@@ -897,12 +899,12 @@ class Pn {
     return this._$AM._$AU;
   }
   _$AI(e) {
-    ve(this, e);
+    xe(this, e);
   }
 }
-const Nn = Be.litHtmlPolyfillSupport;
-Nn?.(We, Ue), (Be.litHtmlVersions ?? (Be.litHtmlVersions = [])).push("3.3.2");
-const On = (t, e, i) => {
+const On = Be.litHtmlPolyfillSupport;
+On?.(We, Ue), (Be.litHtmlVersions ?? (Be.litHtmlVersions = [])).push("3.3.2");
+const Hn = (t, e, i) => {
   const n = i?.renderBefore ?? e;
   let s = n._$litPart$;
   if (s === void 0) {
@@ -911,7 +913,7 @@ const On = (t, e, i) => {
   }
   return s._$AI(t), s;
 }, Pe = globalThis;
-class be extends me {
+class ye extends fe {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -922,7 +924,7 @@ class be extends me {
   }
   update(e) {
     const i = this.render();
-    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = On(i, this.renderRoot, this.renderOptions);
+    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = Hn(i, this.renderRoot, this.renderOptions);
   }
   connectedCallback() {
     super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -931,14 +933,14 @@ class be extends me {
     super.disconnectedCallback(), this._$Do?.setConnected(!1);
   }
   render() {
-    return we;
+    return ve;
   }
 }
-be._$litElement$ = !0, be.finalized = !0, Pe.litElementHydrateSupport?.({ LitElement: be });
-const Hn = Pe.litElementPolyfillSupport;
-Hn?.({ LitElement: be });
+ye._$litElement$ = !0, ye.finalized = !0, Pe.litElementHydrateSupport?.({ LitElement: ye });
+const Wn = Pe.litElementPolyfillSupport;
+Wn?.({ LitElement: ye });
 (Pe.litElementVersions ?? (Pe.litElementVersions = [])).push("4.2.2");
-const Wn = { attribute: !0, type: String, converter: ct, reflect: !1, hasChanged: Bt }, Un = (t = Wn, e, i) => {
+const Un = { attribute: !0, type: String, converter: ct, reflect: !1, hasChanged: Bt }, Kn = (t = Un, e, i) => {
   const { kind: n, metadata: s } = i;
   let r = globalThis.litPropertyMetadata.get(s);
   if (r === void 0 && globalThis.litPropertyMetadata.set(s, r = /* @__PURE__ */ new Map()), n === "setter" && ((t = Object.create(t)).wrapped = !0), r.set(i.name, t), n === "accessor") {
@@ -959,22 +961,22 @@ const Wn = { attribute: !0, type: String, converter: ct, reflect: !1, hasChanged
   }
   throw Error("Unsupported decorator location: " + n);
 };
-function Ri(t) {
-  return (e, i) => typeof i == "object" ? Un(t, e, i) : ((n, s, r) => {
+function Bi(t) {
+  return (e, i) => typeof i == "object" ? Kn(t, e, i) : ((n, s, r) => {
     const a = s.hasOwnProperty(r);
     return s.constructor.createProperty(r, n), a ? Object.getOwnPropertyDescriptor(s, r) : void 0;
   })(t, e, i);
 }
 function re(t) {
-  return Ri({ ...t, state: !0, attribute: !1 });
+  return Bi({ ...t, state: !0, attribute: !1 });
 }
-var Kn = Object.defineProperty, In = Object.getOwnPropertyDescriptor, Bi = (t) => {
+var In = Object.defineProperty, Vn = Object.getOwnPropertyDescriptor, Pi = (t) => {
   throw TypeError(t);
 }, Z = (t, e, i, n) => {
-  for (var s = n > 1 ? void 0 : n ? In(e, i) : e, r = t.length - 1, a; r >= 0; r--)
+  for (var s = n > 1 ? void 0 : n ? Vn(e, i) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (s = (n ? a(e, i, s) : a(s)) || s);
-  return n && s && Kn(e, i, s), s;
-}, Pi = (t, e, i) => e.has(t) || Bi("Cannot " + i), G = (t, e, i) => (Pi(t, e, "read from private field"), i ? i.call(t) : e.get(t)), Y = (t, e, i) => e.has(t) ? Bi("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, i), X = (t, e, i, n) => (Pi(t, e, "write to private field"), e.set(t, i), i), Ye, Xe, et, tt, it, nt, st, rt;
+  return n && s && In(e, i, s), s;
+}, Ni = (t, e, i) => e.has(t) || Pi("Cannot " + i), G = (t, e, i) => (Ni(t, e, "read from private field"), i ? i.call(t) : e.get(t)), Y = (t, e, i) => e.has(t) ? Pi("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, i), X = (t, e, i, n) => (Ni(t, e, "write to private field"), e.set(t, i), i), Ye, Xe, et, tt, it, nt, st, rt;
 function j(t) {
   return !!t && t.break === !0;
 }
@@ -997,16 +999,16 @@ function bi(t, e) {
   return (Array.isArray(t) ? t : []).map((i) => {
     if (j(i))
       return { break: !0, time: (i.time ?? "").toString(), label: (i.label ?? "Pause").toString() };
-    const n = Array.isArray(i?.cells) ? i.cells : [], s = Array.from({ length: e.length }, (p, f) => (n[f] ?? "").toString()), r = Array.isArray(i?.cell_styles) ? i.cell_styles : [], a = Array.from({ length: e.length }, (p, f) => Ot(r[f])), o = Array.isArray(i?.cell_times) ? Array.from({ length: e.length }, (p, f) => Oi(i.cell_times[f])) : [], l = (i?.time ?? "").toString(), d = ye(l), g = (i?.start ?? "").toString().trim(), h = (i?.end ?? "").toString().trim(), u = {
+    const n = Array.isArray(i?.cells) ? i.cells : [], s = Array.from({ length: e.length }, (p, m) => (n[m] ?? "").toString()), r = Array.isArray(i?.cell_styles) ? i.cell_styles : [], a = Array.from({ length: e.length }, (p, m) => Ot(r[m])), o = Array.isArray(i?.cell_times) ? Array.from({ length: e.length }, (p, m) => Hi(i.cell_times[m])) : [], l = (i?.time ?? "").toString(), d = we(l), g = (i?.start ?? "").toString().trim(), h = (i?.end ?? "").toString().trim(), u = {
       time: l,
       start: g || d.start || void 0,
       end: h || d.end || void 0,
       cells: s
     };
-    return u.subject_changes = Wi(i?.subject_changes), a.some((p) => !!p) && (u.cell_styles = a), o.some((p) => !!p) && (u.cell_times = o), u;
+    return u.subject_changes = Ui(i?.subject_changes), a.some((p) => !!p) && (u.cell_styles = a), o.some((p) => !!p) && (u.cell_times = o), u;
   });
 }
-function Ni(t) {
+function Oi(t) {
   if (!t?.bg) return null;
   const e = t.bg.trim();
   if (e.startsWith("rgba(") || e.startsWith("rgb(") || e.startsWith("var(")) return e;
@@ -1029,8 +1031,8 @@ function At(t, e = "#2196f3", i = 1) {
     alpha: r[4] == null ? 1 : ht(Number(r[4]))
   } : { hex: e, alpha: i };
 }
-function Vn(t, e) {
-  const i = [], n = Ni(t);
+function Zn(t, e) {
+  const i = [], n = Oi(t);
   return n && i.push(`background:${n}`), t?.color && i.push(`color:${t.color}`), i.push(`border:${t?.border ?? e}`), i.join(";") + ";";
 }
 function yi(t, e) {
@@ -1043,23 +1045,23 @@ function yi(t, e) {
   }
   return i;
 }
-function ye(t) {
-  return pn(t);
+function we(t) {
+  return gn(t);
 }
-function Oi(t) {
+function Hi(t) {
   if (t == null) return null;
   if (typeof t == "string") {
-    const r = t.trim(), a = ye(r);
+    const r = t.trim(), a = we(r);
     return r ? { time: r, start: a.start, end: a.end } : null;
   }
   if (typeof t != "object") return null;
-  const e = (t.time ?? "").toString().trim(), i = ye(e), n = (t.start ?? "").toString().trim() || i.start, s = (t.end ?? "").toString().trim() || i.end;
+  const e = (t.time ?? "").toString().trim(), i = we(e), n = (t.start ?? "").toString().trim() || i.start, s = (t.end ?? "").toString().trim() || i.end;
   return e || n || s ? { time: e || (n && s ? `${n}-${s}` : ""), start: n || void 0, end: s || void 0 } : null;
 }
 function Et(t) {
   return (t ?? "").toString().trim().toLowerCase().replace(/\./g, "").replace(/\s+/g, "");
 }
-function Zn(t) {
+function Ln(t) {
   switch (t) {
     case 1:
       return ["mo", "mon", "monday", "montag"];
@@ -1107,10 +1109,10 @@ function at(t) {
   }
   return [...i.values()];
 }
-function Hi(t) {
+function Wi(t) {
   return t.trim().split(/\r?\n/, 1)[0].trim();
 }
-function Wi(t) {
+function Ui(t) {
   const e = {};
   for (const i of ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]) {
     if (!Array.isArray(t?.[i])) continue;
@@ -1122,18 +1124,18 @@ function Wi(t) {
 function Jn(t, e) {
   if (!e?.length) return t;
   const i = new Set(e.map(de));
-  return t.split(/\r?\n\s*\r?\n/).filter((n) => !i.has(de(Hi(n)))).join(`
+  return t.split(/\r?\n\s*\r?\n/).filter((n) => !i.has(de(Wi(n)))).join(`
 
 `).trim();
 }
-function Ln(t, e, i = (n, s, r) => n?.cells?.[r] ?? "") {
+function Qn(t, e, i = (n, s, r) => n?.cells?.[r] ?? "") {
   const n = Array.isArray(t) ? t : [], s = Array.isArray(e) ? e : [];
   let r = -1;
   return n.forEach((a, o) => {
     j(a) || s.some((l, d) => !ee(i(a, o, l, d))) && (r = o);
   }), r >= 0 ? n.slice(0, r + 1) : [];
 }
-function ze(t) {
+function Fe(t) {
   const e = (t ?? "").toString().replace(/\r/g, "").split(`
 `).map((n) => n.trim()), i = [];
   for (const n of e)
@@ -1148,19 +1150,19 @@ function ze(t) {
   return i.join(`
 `);
 }
-function Qn(t) {
+function qn(t) {
   const e = Ot(t);
   if (!e) return "";
   const i = {};
   return e.bg && (i.bg = e.bg, i.bg_alpha = typeof e.bg_alpha == "number" ? e.bg_alpha : 0.18), e.color && (i.color = e.color), e.border && (i.border = e.border), Object.keys(i).length ? JSON.stringify(i) : "";
 }
-function qn(t, e, i) {
+function Gn(t, e, i) {
   const n = Array.isArray(t) ? t : [];
   if (e < 0 || e >= n.length || j(n[e])) return { covered: !1, span: 1 };
   const s = (o) => {
     if (o < 0 || o >= n.length || j(n[o])) return null;
-    const l = i(n[o], o) ?? {}, d = ze(l.text);
-    return ee(d) ? null : JSON.stringify([d, Qn(l.style), l.notes ?? [], l.subjectChanges ?? [], l.cellDetails ?? []]);
+    const l = i(n[o], o) ?? {}, d = Fe(l.text);
+    return ee(d) ? null : JSON.stringify([d, qn(l.style), l.notes ?? [], l.subjectChanges ?? [], l.cellDetails ?? []]);
   }, r = s(e);
   if (!r) return { covered: !1, span: 1 };
   if (s(e - 1) === r) return { covered: !0, span: 0 };
@@ -1168,7 +1170,7 @@ function qn(t, e, i) {
   for (; s(e + a) === r; ) a += 1;
   return { covered: !1, span: a };
 }
-function Ui(t) {
+function Ki(t) {
   const e = (t ?? "").toString().trim();
   if (!e.startsWith("sensor.")) return "";
   const i = e.slice(7), n = i.match(/^(.+)_woche$/i);
@@ -1202,7 +1204,7 @@ function Tt(t) {
   }
   return e;
 }
-const _e = [
+const be = [
   { key: "font_size_subject", variable: "--stundenplan-font-size-subject", label: "Fächer (px)", min: 8, max: 64 },
   { key: "font_size_time", variable: "--stundenplan-font-size-time", label: "Stunden & Uhrzeiten (px)", min: 8, max: 64 },
   { key: "font_size_header", variable: "--stundenplan-font-size-header", label: "Wochentage / Tabellenkopf (px)", min: 8, max: 64 },
@@ -1213,7 +1215,7 @@ const _e = [
 ];
 function jt(t) {
   const e = {};
-  for (const { key: i, min: n, max: s } of _e) {
+  for (const { key: i, min: n, max: s } of be) {
     const r = t[i];
     if (typeof r != "number" && typeof r != "string" || String(r).trim() === "") continue;
     const a = Number(r);
@@ -1221,8 +1223,8 @@ function jt(t) {
   }
   return e;
 }
-var Me;
-const J = (Me = class extends be {
+var ze;
+const L = (ze = class extends ye {
   constructor() {
     super(...arguments), Y(this, Ye), Y(this, Xe), Y(this, et, []), Y(this, tt, !1), Y(this, it, ""), Y(this, nt, null), Y(this, st, "idle"), Y(this, rt, ""), this._jsonUrlLast = "", this._lastWatchSig = null, this._lastWeekOffset = null, this._uiViewMode = null, this._uiPopupOpen = !1;
   }
@@ -1230,7 +1232,7 @@ const J = (Me = class extends be {
     return { columns: "full" };
   }
   syncCalendar() {
-    this.syncTimetable(), this._calendar ?? (this._calendar = new ki(() => this.requestUpdate())), this.isConnected && this._calendar.update(this.hass, this.config?.calendar_entity ?? ""), this._holidays ?? (this._holidays = new un(() => this.requestUpdate())), this.isConnected && this.config && this._holidays.update(
+    this.syncTimetable(), this._calendar ?? (this._calendar = new ki(() => this.requestUpdate())), this.isConnected && this._calendar.update(this.hass, this.config?.calendar_entity ?? ""), this._holidays ?? (this._holidays = new hn(() => this.requestUpdate())), this.isConnected && this.config && this._holidays.update(
       this.hass,
       this.config.holiday_calendar_entity ?? "",
       this.getHolidayDates(this.config),
@@ -1271,7 +1273,7 @@ const J = (Me = class extends be {
       this._timetable && (this._timetable.reset(), this._timetable = null);
       return;
     }
-    this._timetable ?? (this._timetable = new mn(() => {
+    this._timetable ?? (this._timetable = new _n(() => {
       this.recomputeRows(), this.requestUpdate();
     }));
     let t = this.getHolidayDates(this.config);
@@ -1513,7 +1515,7 @@ const J = (Me = class extends be {
     return document.createElement("stundenplan-card-editor");
   }
   setConfig(t) {
-    const e = Me.getStubConfig(), i = ((t?.type ?? e.type) + "").toString();
+    const e = ze.getStubConfig(), i = ((t?.type ?? e.type) + "").toString();
     if (!(i === "custom:stundenplan-card" || i === "stundenplan-card")) {
       this.config = this.normalizeConfig(e), this.recomputeRows();
       return;
@@ -1535,16 +1537,16 @@ const J = (Me = class extends be {
     };
   }
   normalizeConfig(t) {
-    const e = Me.getStubConfig(), i = Array.isArray(t.days) && t.days.length ? t.days.map((A) => (A ?? "").toString()) : ["Mo", "Di", "Mi", "Do", "Fr"], n = bi(t.rows, i), s = bi(t.rows_b, i), r = ((t.view_mode ?? "week") + "").toString().trim(), a = r === "rolling" ? "rolling" : "week", o = ((t.display_mode ?? "default") + "").toString().trim(), l = o === "compact" ? "compact" : "default", d = Number(t.days_ahead), g = Number.isFinite(d) ? Math.max(0, Math.min(6, Math.floor(d))) : 0, h = ((t.rolling_switch_mode ?? e.rolling_switch_mode ?? "midnight") + "").toString().trim(), u = h === "after_last_lesson" || h === "fixed_time" ? h : "midnight", p = ((t.rolling_switch_time ?? e.rolling_switch_time ?? "") + "").toString().trim(), f = ((t.week_mode ?? e.week_mode) + "").toString().trim(), k = f === "kw_parity" || f === "week_map" || f === "off" ? f : "off", S = (() => {
+    const e = ze.getStubConfig(), i = Array.isArray(t.days) && t.days.length ? t.days.map((A) => (A ?? "").toString()) : ["Mo", "Di", "Mi", "Do", "Fr"], n = bi(t.rows, i), s = bi(t.rows_b, i), r = ((t.view_mode ?? "week") + "").toString().trim(), a = r === "rolling" ? "rolling" : "week", o = ((t.display_mode ?? "default") + "").toString().trim(), l = o === "compact" ? "compact" : "default", d = Number(t.days_ahead), g = Number.isFinite(d) ? Math.max(0, Math.min(6, Math.floor(d))) : 0, h = ((t.rolling_switch_mode ?? e.rolling_switch_mode ?? "midnight") + "").toString().trim(), u = h === "after_last_lesson" || h === "fixed_time" ? h : "midnight", p = ((t.rolling_switch_time ?? e.rolling_switch_time ?? "") + "").toString().trim(), m = ((t.week_mode ?? e.week_mode) + "").toString().trim(), k = m === "kw_parity" || m === "week_map" || m === "off" ? m : "off", S = (() => {
       const A = ((t.source_type ?? "") + "").toString().trim();
       if (A === "manual" || A === "entity" || A === "json" || A === "sensor") return A;
       const T = ((t.source_entity ?? e.source_entity) + "").toString().trim();
       if (T) {
-        const L = ((t.source_attribute ?? "") + "").toString().trim(), K = ((t.source_time_key ?? "") + "").toString().trim();
-        return !(/_woche$/i.test(T) && (L === "" || L === "rows_table") && (K === "" || K === "time")) && (L || K) ? "legacy" : "entity";
+        const J = ((t.source_attribute ?? "") + "").toString().trim(), K = ((t.source_time_key ?? "") + "").toString().trim();
+        return !(/_woche$/i.test(T) && (J === "" || J === "rows_table") && (K === "" || K === "time")) && (J || K) ? "legacy" : "entity";
       }
       return "manual";
-    })(), v = (t.source_entity ?? e.source_entity).toString().trim(), w = (t.source_entity_integration ?? "").toString().trim(), m = (t.source_entity_legacy ?? "").toString().trim(), y = S === "sensor" ? m || v : S === "entity" && w || v, $ = (t.week_offset_entity ?? "").toString().trim() || Ui(y);
+    })(), v = (t.source_entity ?? e.source_entity).toString().trim(), w = (t.source_entity_integration ?? "").toString().trim(), f = (t.source_entity_legacy ?? "").toString().trim(), y = S === "sensor" ? f || v : S === "entity" && w || v, $ = (t.week_offset_entity ?? "").toString().trim() || Ki(y);
     return {
       type: (t.type ?? e.type).toString(),
       title: (t.title ?? e.title).toString(),
@@ -1558,7 +1560,7 @@ const J = (Me = class extends be {
       show_week_navigation: t.show_week_navigation ?? e.show_week_navigation,
       trim_empty_rows: t.trim_empty_rows ?? e.trim_empty_rows,
       hidden_subjects: at(t.hidden_subjects),
-      subject_aliases: Ci(t.subject_aliases),
+      subject_aliases: Ei(t.subject_aliases),
       show_subject_label: V(t.show_subject_label, !1),
       subject_colors: Ai(t.subject_colors),
       dated_entries: Array.isArray(t.dated_entries) ? t.dated_entries : [],
@@ -1591,7 +1593,7 @@ const J = (Me = class extends be {
       highlight_current_time_text_color: (t.highlight_current_time_text_color ?? e.highlight_current_time_text_color).toString(),
       source_entity: y,
       source_entity_integration: w || "",
-      source_entity_legacy: m || "",
+      source_entity_legacy: f || "",
       source_attribute: S === "entity" ? "rows_table" : ((t.source_attribute ?? e.source_attribute ?? "plan") + "").toString(),
       source_time_key: S === "entity" ? "time" : ((t.source_time_key ?? e.source_time_key ?? "Stunde") + "").toString(),
       source_type: S,
@@ -1624,7 +1626,7 @@ const J = (Me = class extends be {
       }).indexOf(n);
       return l >= 0 ? l : -1;
     }
-    const s = i.getDay(), r = new Set(Zn(s).map(Et));
+    const s = i.getDay(), r = new Set(Ln(s).map(Et));
     if (!r.size) return -1;
     const a = (t ?? []).map((o) => Et(o));
     for (let o = 0; o < a.length; o++) if (r.has(a[o])) return o;
@@ -1669,12 +1671,12 @@ const J = (Me = class extends be {
           time: (o?.time ?? o?.[n] ?? o?.[s] ?? o?.[r] ?? "").toString(),
           label: (o.label ?? "Pause").toString()
         };
-      const l = (o?.time ?? o?.[n] ?? o?.[s] ?? o?.[r] ?? "").toString(), d = ye(l), g = Array.isArray(o?.cells) ? Array.from({ length: i.length }, (v, w) => (o?.cells?.[w] ?? "").toString()) : Array.from({ length: i.length }, (v, w) => {
-        const m = (i[w] ?? "").toString();
-        return (o?.[m] ?? "").toString();
-      }), h = Array.isArray(o?.cell_styles) ? Array.from({ length: i.length }, (v, w) => Ot(o?.cell_styles?.[w])) : [], u = Array.isArray(o?.cell_times) ? Array.from({ length: i.length }, (v, w) => Oi(o.cell_times[w])) : [], p = (o?.start ?? "").toString().trim() || d.start, f = (o?.end ?? "").toString().trim() || d.end, k = { time: l, start: p || void 0, end: f || void 0, cells: g };
-      k.subject_changes = Wi(o?.subject_changes);
-      const S = _n(o?.cell_details);
+      const l = (o?.time ?? o?.[n] ?? o?.[s] ?? o?.[r] ?? "").toString(), d = we(l), g = Array.isArray(o?.cells) ? Array.from({ length: i.length }, (v, w) => (o?.cells?.[w] ?? "").toString()) : Array.from({ length: i.length }, (v, w) => {
+        const f = (i[w] ?? "").toString();
+        return (o?.[f] ?? "").toString();
+      }), h = Array.isArray(o?.cell_styles) ? Array.from({ length: i.length }, (v, w) => Ot(o?.cell_styles?.[w])) : [], u = Array.isArray(o?.cell_times) ? Array.from({ length: i.length }, (v, w) => Hi(o.cell_times[w])) : [], p = (o?.start ?? "").toString().trim() || d.start, m = (o?.end ?? "").toString().trim() || d.end, k = { time: l, start: p || void 0, end: m || void 0, cells: g };
+      k.subject_changes = Ui(o?.subject_changes);
+      const S = bn(o?.cell_details);
       return Object.keys(S).length && (k.cell_details = S), h.some((v) => !!v) && (k.cell_styles = h), u.some((v) => !!v) && (k.cell_times = u), k;
     });
     return a.length ? a : null;
@@ -1764,7 +1766,7 @@ const J = (Me = class extends be {
   }
   getTypographyStyle(t) {
     const e = jt(t);
-    return _e.filter(({ key: i }) => e[i] != null).map(({ key: i, variable: n }) => `${n}:${e[i]}px`).join(";");
+    return be.filter(({ key: i }) => e[i] != null).map(({ key: i, variable: n }) => `${n}:${e[i]}px`).join(";");
   }
   getAppearanceStyle(t) {
     const e = Tt(t);
@@ -2076,11 +2078,11 @@ const J = (Me = class extends be {
     const a = (t ?? "").toString(), o = this.filterCellText(a, e);
     if (ee(o)) return c``;
     const l = (() => {
-      let m = o.replace(/\r/g, "").split(`
+      let f = o.replace(/\r/g, "").split(`
 `).map(($) => ($ ?? "").toString().trim());
-      for (; m.length && /^(—|–|-)$/.test(m[0]); ) m.shift();
+      for (; f.length && /^(—|–|-)$/.test(f[0]); ) f.shift();
       const y = [];
-      for (const $ of m) {
+      for (const $ of f) {
         const A = $.length === 0;
         if (!/^(—|–|-)$/.test($)) {
           if (A) {
@@ -2096,18 +2098,18 @@ const J = (Me = class extends be {
 `);
     })();
     if (ee(l)) return c``;
-    const d = l.split(/\n\s*\n/).map((m) => m.trim()).filter(Boolean), g = (m) => {
-      if (m.startsWith("🔴")) return "note noteRed";
-      if (m.startsWith("🟠")) return "note noteOrange";
-      if (m.startsWith("🟡")) return "note noteYellow";
-      const y = m;
+    const d = l.split(/\n\s*\n/).map((f) => f.trim()).filter(Boolean), g = (f) => {
+      if (f.startsWith("🔴")) return "note noteRed";
+      if (f.startsWith("🟠")) return "note noteOrange";
+      if (f.startsWith("🟡")) return "note noteYellow";
+      const y = f;
       return /\bfällt\s+aus\b/i.test(y) || /\bverlegt\b/i.test(y) || /\bstatt\b/i.test(y) || /\bgehalten\b/i.test(y) || /\bentfällt\b/i.test(y) ? "note noteRed" : "note";
-    }, h = (m) => (m ?? "").toString().replace(/^\p{Extended_Pictographic}+\s*/u, "").replace(/^[�]+\s*/, "").trim(), u = (m, y = null) => {
-      const $ = (m ?? "").toString().trim();
+    }, h = (f) => (f ?? "").toString().replace(/^\p{Extended_Pictographic}+\s*/u, "").replace(/^[�]+\s*/, "").trim(), u = (f, y = null) => {
+      const $ = (f ?? "").toString().trim();
       if (!$) return c``;
       const A = y ?? kt($, r);
       if (A) return c`<div class="cellWrap">
-        <div class="fach">${Le(A.subject, e.subject_aliases, e.show_subject_label ? A.subject_label : "")}</div>
+        <div class="fach">${Je(A.subject, e.subject_aliases, e.show_subject_label ? A.subject_label : "")}</div>
         ${A.teachers.map((E) => c`<div class="lehrer">${E}</div>`)}
         ${A.rooms.map((E) => c`<div class="raum">${E}</div>`)}
         ${A.notes.length ? c`<div class="notes">${A.notes.map((E) => c`<div class=${g(E)}><span class="txt">${h(E) || E}</span></div>`)}</div>` : c``}
@@ -2117,82 +2119,82 @@ const J = (Me = class extends be {
         return T.notes = $.split(`
 `).slice(1).map((E) => E.trim()).filter((E) => E && E !== T.raum && E !== T.lehrer), c`
           <div class="cellWrap">
-            <div class="fach">${Le(T.fach, e.subject_aliases)}</div>
+            <div class="fach">${Je(T.fach, e.subject_aliases)}</div>
             <div class="lehrer">${T.lehrer}</div>
             <div class="raum">${T.raum}</div>
 
             ${T.notes?.length ? c`
                   <div class="notes">
                     ${T.notes.map((E) => {
-          const $e = g(E), fe = h(E) || E;
-          return c`<div class=${$e}><span class="txt">${fe}</span></div>`;
+          const ke = g(E), me = h(E) || E;
+          return c`<div class=${ke}><span class="txt">${me}</span></div>`;
         })}
                   </div>
                 ` : c``}
           </div>
         `;
-      const L = $.split(`
-`).map((E) => E.trim()).filter(Boolean), K = (L[0] ?? "").trim(), xe = L.slice(1);
-      return K && xe.length ? c`
+      const J = $.split(`
+`).map((E) => E.trim()).filter(Boolean), K = (J[0] ?? "").trim(), $e = J.slice(1);
+      return K && $e.length ? c`
           <div class="cellWrap">
-            <div class="fach">${Le(K, e.subject_aliases)}</div>
+            <div class="fach">${Je(K, e.subject_aliases)}</div>
             <div class="notes">
-              ${xe.map((E) => {
-        const $e = g(E), fe = h(E) || E;
-        return c`<div class=${$e}><span class="txt">${fe}</span></div>`;
+              ${$e.map((E) => {
+        const ke = g(E), me = h(E) || E;
+        return c`<div class=${ke}><span class="txt">${me}</span></div>`;
       })}
             </div>
           </div>
-        ` : c`<span class="cellText">${Le($, e.subject_aliases)}</span>`;
-    }, p = (m) => {
-      const y = s.filter((A) => ze(A.current) === ze(m));
-      if (y.length !== 1) return u(m);
-      const $ = kt(m, r)?.original;
+        ` : c`<span class="cellText">${Je($, e.subject_aliases)}</span>`;
+    }, p = (f) => {
+      const y = s.filter((A) => Fe(A.current) === Fe(f));
+      if (y.length !== 1) return u(f);
+      const $ = kt(f, r)?.original;
       return c`<div class="subjectChange" role="group" aria-label="Fachwechsel">
         <div class="subjectChangeOriginal"><div class="subjectChangeLabel">Bisher</div>${u(y[0].original, $?.text === y[0].original ? $ : null)}</div>
-        <div><div class="subjectChangeLabel">Jetzt</div>${u(m)}</div>
+        <div><div class="subjectChangeLabel">Jetzt</div>${u(f)}</div>
       </div>`;
-    }, f = (m) => {
-      const y = i ? "" : si(m, e.subject_colors);
-      return y ? c`<div class="subjectColorBlock" style=${y + (n ? `color:${n};` : "")}>${p(m)}</div>` : p(m);
+    }, m = (f) => {
+      const y = i ? "" : si(f, e.subject_colors);
+      return y ? c`<div class="subjectColorBlock" style=${y + (n ? `color:${n};` : "")}>${p(f)}</div>` : p(f);
     };
     if (d.length > 1)
-      return c`<div class="cellMulti">${d.map(f)}</div>`;
-    if (kt(l, r) || s.some((m) => ze(m.current) === ze(l)))
+      return c`<div class="cellMulti">${d.map(m)}</div>`;
+    if (kt(l, r) || s.some((f) => Fe(f.current) === Fe(l)))
       return p(l);
     const k = (l ?? "").split(`
-`).map((m) => m.trim()).filter(Boolean), S = /^(?:\d{1,4}|[A-Za-zÄÖÜäöüß]{1,8}\s*\d{1,4}|[A-ZÄÖÜ]{1,4}\d{0,3}[-/][A-ZÄÖÜ0-9]{1,4}|\d{1,4}\s+[A-Za-zÄÖÜäöüß]{2,12})$/i, v = /^[A-Za-zÄÖÜäöüß]{2,12}$/i, w = (m) => {
-      const y = (m ?? "").trim();
+`).map((f) => f.trim()).filter(Boolean), S = /^(?:\d{1,4}|[A-Za-zÄÖÜäöüß]{1,8}\s*\d{1,4}|[A-ZÄÖÜ]{1,4}\d{0,3}[-/][A-ZÄÖÜ0-9]{1,4}|\d{1,4}\s+[A-Za-zÄÖÜäöüß]{2,12})$/i, v = /^[A-Za-zÄÖÜäöüß]{2,12}$/i, w = (f) => {
+      const y = (f ?? "").trim();
       if (!y || S.test(y)) return !1;
       const $ = y.toLowerCase();
       return $.startsWith("statt ") || $.includes("fällt aus") || $.includes("verlegt") || $.includes("gehalten") || /^[🔴🟠🟡🟢🟣🟤🟦🟥🟧🟨🟩🟪🟫]/.test(y) ? !1 : /[a-z0-9äöü]/i.test(y);
     };
     if (k.length >= 6 && k.length % 3 === 0) {
-      const m = [];
+      const f = [];
       for (let y = 0; y < k.length; y += 3) {
         const $ = k[y] ?? "", A = k[y + 1] ?? "", T = k[y + 2] ?? "";
         if (!w($) || !S.test(A) || !v.test(T)) {
-          m.length = 0;
+          f.length = 0;
           break;
         }
-        m.push([$, A, T].join(`
+        f.push([$, A, T].join(`
 `));
       }
-      if (m.length >= 2)
-        return c`<div class="cellMulti">${m.map((y) => p(y))}</div>`;
+      if (f.length >= 2)
+        return c`<div class="cellMulti">${f.map((y) => p(y))}</div>`;
     }
     return p(l);
   }
   renderCardLayout(t, e = null, i = !1) {
-    const n = this._rowsCache, s = this.getHeaderDaysFromEntity(t), r = this.getTodayIndex(t.days ?? [], s), a = ((e ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), o = Number(t.days_ahead), l = Number.isFinite(o) ? Math.max(0, Math.min(6, Math.floor(o))) : 0, d = "1px solid var(--stundenplan-divider-color, var(--divider-color))", g = yi(t.highlight_today_color ?? "", 0.12), h = yi(t.highlight_current_color ?? "", 0.18), u = (t.highlight_current_text_color ?? "").toString().trim(), p = (t.highlight_current_time_text_color ?? "").toString().trim(), f = t.week_mode !== "off", k = f ? this.getActiveWeek(t) : null, S = this.getWeekOffsetValue(t), v = (t.source_type ?? "manual").toString(), w = t.show_time_column !== !1, m = !i && (t.week_offset_entity ?? "").trim().length > 0, y = m && (v === "entity" || v === "sensor" && (t.week_mode ?? "off") !== "off"), $ = y && t.show_week_navigation !== !1, A = s && s.length >= (t.days?.length ?? 0) ? s : null, T = this.getHeaderUpdatedFromEntity(t), L = this.getBaseDate(t), K = this.mondayOfWeek(L), xe = this.normalizeTapAction(t.tap_action), E = i ? "default" : t.display_mode ?? "default", $e = `${E === "compact" ? "compact" : ""}${!i && xe.action !== "none" ? " tappable" : ""}${i ? " popupCard" : ""}${t.header_table_gap != null ? " customHeaderGap" : ""}`, fe = t.show_title !== !1 && (t.title ?? "").toString().trim().length > 0, Ii = this.getTitleStyle(t), Vi = fe || f || $, Zi = a === "rolling" && (i || !y || (S ?? 0) === 0), ke = Zi ? this.getRollingVisibleSlots(t, l) : [], ae = ke.length ? ke.map((b) => b.orig) : Array.from({ length: t.days?.length ?? 0 }, (b, x) => x), Se = ae.map((b) => t.days[b]), Ke = ke.length ? ke.map((b) => b.date) : null, I = this.collectDatedEntries(t), F = this.getColumnDates(t, Ke), H = (b) => F[b] ?? null, Ji = t.holiday_calendar_entity ? this._holidays?.entries ?? [] : [], pt = F.map((b) => cn(Ji, b)), Wt = [...new Set(pt.flat())], gt = ke.length ? 0 : Math.max(0, ae.indexOf(r)), Ie = ae[gt] ?? 0, Ve = F?.[gt] ?? null, Ut = Ve instanceof Date ? this.fmtYMD(Ve) === this.fmtYMD(/* @__PURE__ */ new Date()) : Ie === r, Ae = t.trim_empty_rows || t.hidden_subjects?.length ? Ln(n, ae, (b, x, C, P) => {
+    const n = this._rowsCache, s = this.getHeaderDaysFromEntity(t), r = this.getTodayIndex(t.days ?? [], s), a = ((e ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), o = Number(t.days_ahead), l = Number.isFinite(o) ? Math.max(0, Math.min(6, Math.floor(o))) : 0, d = "1px solid var(--stundenplan-divider-color, var(--divider-color))", g = yi(t.highlight_today_color ?? "", 0.12), h = yi(t.highlight_current_color ?? "", 0.18), u = (t.highlight_current_text_color ?? "").toString().trim(), p = (t.highlight_current_time_text_color ?? "").toString().trim(), m = t.week_mode !== "off", k = m ? this.getActiveWeek(t) : null, S = this.getWeekOffsetValue(t), v = (t.source_type ?? "manual").toString(), w = t.show_time_column !== !1, f = !i && (t.week_offset_entity ?? "").trim().length > 0, y = f && (v === "entity" || v === "sensor" && (t.week_mode ?? "off") !== "off"), $ = y && t.show_week_navigation !== !1, A = s && s.length >= (t.days?.length ?? 0) ? s : null, T = this.getHeaderUpdatedFromEntity(t), J = this.getBaseDate(t), K = this.mondayOfWeek(J), $e = this.normalizeTapAction(t.tap_action), E = i ? "default" : t.display_mode ?? "default", ke = `${E === "compact" ? "compact" : ""}${!i && $e.action !== "none" ? " tappable" : ""}${i ? " popupCard" : ""}${t.header_table_gap != null ? " customHeaderGap" : ""}`, me = t.show_title !== !1 && (t.title ?? "").toString().trim().length > 0, Vi = this.getTitleStyle(t), Zi = me || m || $, Li = a === "rolling" && (i || !y || (S ?? 0) === 0), Se = Li ? this.getRollingVisibleSlots(t, l) : [], ae = Se.length ? Se.map((b) => b.orig) : Array.from({ length: t.days?.length ?? 0 }, (b, x) => x), Ae = ae.map((b) => t.days[b]), Ke = Se.length ? Se.map((b) => b.date) : null, I = this.collectDatedEntries(t), F = this.getColumnDates(t, Ke), H = (b) => F[b] ?? null, Ji = t.holiday_calendar_entity ? this._holidays?.entries ?? [] : [], pt = F.map((b) => dn(Ji, b)), Wt = [...new Set(pt.flat())], gt = Se.length ? 0 : Math.max(0, ae.indexOf(r)), Ie = ae[gt] ?? 0, Ve = F?.[gt] ?? null, Ut = Ve instanceof Date ? this.fmtYMD(Ve) === this.fmtYMD(/* @__PURE__ */ new Date()) : Ie === r, De = t.trim_empty_rows || t.hidden_subjects?.length ? Qn(n, ae, (b, x, C, P) => {
       const W = this.getManualRowForDate(t, b, x, F?.[P]), N = this.getDatedCell(t, W ?? b, C, H(P), I.entries);
       return N.text + N.notes.map((Q) => Q.text).join(" ");
-    }) : n, Kt = /* @__PURE__ */ new Set(), It = t.show_upcoming_notes ? (this._noData || Ae.forEach((b, x) => {
+    }) : n, Kt = /* @__PURE__ */ new Set(), It = t.show_upcoming_notes ? (this._noData || De.forEach((b, x) => {
       j(b) || ae.forEach((C, P) => {
         const W = this.getManualRowForDate(t, b, x, H(P)) ?? b;
         Kt.add(`${D(H(P))}/${he(W.cell_times?.[C]?.time || W.time)}`);
       });
-    }), nn(I.entries, Kt)) : [], Vt = (() => {
+    }), sn(I.entries, Kt)) : [], Vt = (() => {
       const b = /* @__PURE__ */ new Map();
       return !A || !T || A.forEach((x, C) => {
         const P = T[C];
@@ -2200,12 +2202,12 @@ const J = (Me = class extends be {
       }), b;
     })();
     return c`
-      <ha-card class=${$e} style=${[this.getTypographyStyle(t), this.getAppearanceStyle(t)].filter(Boolean).join(";")} @click=${i ? (b) => this.closeWeekPopup(b) : (b) => this.handleCardAction(t, b)}>
-        ${Vi ? c`<div class="headerRow">
-          ${fe ? c`<div class="title" style=${Ii}>${t.title ?? ""}</div>` : c`<div class="titleSpacer"></div>`}
+      <ha-card class=${ke} style=${[this.getTypographyStyle(t), this.getAppearanceStyle(t)].filter(Boolean).join(";")} @click=${i ? (b) => this.closeWeekPopup(b) : (b) => this.handleCardAction(t, b)}>
+        ${Zi ? c`<div class="headerRow">
+          ${me ? c`<div class="title" style=${Vi}>${t.title ?? ""}</div>` : c`<div class="titleSpacer"></div>`}
 
           <div class="headRight">
-            ${f ? c`<div class="weekBadgeInline">Woche <b>${k}</b></div>` : c``}
+            ${m ? c`<div class="weekBadgeInline">Woche <b>${k}</b></div>` : c``}
 
             ${$ ? c`
                   <div class="offsetInline">
@@ -2223,13 +2225,13 @@ const J = (Me = class extends be {
 
         <div class="card">
           ${Wt.length ? c`<div class="holidayBanner" role="note" aria-label="Ferien im angezeigten Zeitraum">
-            ${Wt.map((b) => c`<div><strong>${b.title}</strong><span>${dn(b)}</span></div>`)}
+            ${Wt.map((b) => c`<div><strong>${b.title}</strong><span>${un(b)}</span></div>`)}
           </div>` : _}
           <table class=${t.equal_column_widths ? "equalColumns" : ""}>
             <thead>
               <tr>
                 ${w ? c`<th class="time">Stunde</th>` : c``}
-                ${Se.map((b, x) => {
+                ${Ae.map((b, x) => {
       const C = ae[x], P = t.highlight_today && F[x] && this.fmtYMD(F[x]) === this.fmtYMD(/* @__PURE__ */ new Date()) ? "today" : "";
       let W = "";
       if (F?.[x] instanceof Date)
@@ -2256,52 +2258,52 @@ const J = (Me = class extends be {
             </thead>
 
             <tbody>
-              ${this._noData ? c`<tr class="nodata"><td class="nodataCell" colspan=${Se.length + (w ? 1 : 0)}>${this._noDataMsg}</td></tr>` : t.hidden_subjects?.length && n.length && !Ae.length ? c`<tr class="nodata"><td class="nodataCell" colspan=${Se.length + (w ? 1 : 0)}>Keine Einträge nach Filterung.</td></tr>` : Ae.map((b, x) => {
+              ${this._noData ? c`<tr class="nodata"><td class="nodataCell" colspan=${Ae.length + (w ? 1 : 0)}>${this._noDataMsg}</td></tr>` : t.hidden_subjects?.length && n.length && !De.length ? c`<tr class="nodata"><td class="nodataCell" colspan=${Ae.length + (w ? 1 : 0)}>Keine Einträge nach Filterung.</td></tr>` : De.map((b, x) => {
       if (j(b)) {
-        const De = ye(b.time), R = !!De.start && !!De.end && this.isNowBetween(De.start, De.end), M = !!t.highlight_breaks && R;
+        const Ce = we(b.time), R = !!Ce.start && !!Ce.end && this.isNowBetween(Ce.start, Ce.end), M = !!t.highlight_breaks && R;
         let O = `--sp-hl:${h};`, Ze = "";
         return M && (O += "box-shadow: inset 0 0 0 9999px var(--sp-hl);", Ze += `--sp-hl:${h}; box-shadow: inset 0 0 0 9999px var(--sp-hl);`), M && t.highlight_current_time_text && p && (O += `color:${p};`), c`
                     <tr class="break">
                       ${w ? c`<td class="time" style=${O}>${Object.values(ai(b.time)).filter(Boolean).join(" ")}</td>` : c``}
-                      <td colspan=${Se.length} style=${Ze} @click=${(Ce) => this.handlePreviewCell(t, Ce, x, -1, Ve)}>${b.label ?? ""}</td>
+                      <td colspan=${Ae.length} style=${Ze} @click=${(Ee) => this.handlePreviewCell(t, Ee, x, -1, Ve)}>${b.label ?? ""}</td>
                     </tr>
                   `;
       }
-      const C = b, P = C.cells ?? [], W = C.cell_styles ?? [], N = this.getManualRowForDate(t, C, x, Ve), Q = (N?.cell_times ?? C.cell_times)?.[Ie] ?? null, Zt = Q?.time || N?.time || C.time, ft = Q?.start || N?.start || C.start, mt = Q?.end || N?.end || C.end, _t = Ut && !!ft && !!mt && this.isNowBetween(ft, mt), Li = r >= 0 ? P[r] ?? "" : "", Qi = I.entries.length ? this.getDatedCell(t, N ?? C, Ie, H(gt), I.entries).text : r >= 0 ? this.filterCellText(Li, t) : "", qi = r >= 0 ? ee(Qi) : !1, bt = !(t.free_only_column_highlight && qi);
-      ye(Zt);
-      const Jt = ai(Zt, ft, mt), Lt = Jt.range;
+      const C = b, P = C.cells ?? [], W = C.cell_styles ?? [], N = this.getManualRowForDate(t, C, x, Ve), Q = (N?.cell_times ?? C.cell_times)?.[Ie] ?? null, Zt = Q?.time || N?.time || C.time, mt = Q?.start || N?.start || C.start, ft = Q?.end || N?.end || C.end, _t = Ut && !!mt && !!ft && this.isNowBetween(mt, ft), Qi = r >= 0 ? P[r] ?? "" : "", qi = I.entries.length ? this.getDatedCell(t, N ?? C, Ie, H(gt), I.entries).text : r >= 0 ? this.filterCellText(Qi, t) : "", Gi = r >= 0 ? ee(qi) : !1, bt = !(t.free_only_column_highlight && Gi);
+      we(Zt);
+      const Lt = ai(Zt, mt, ft), Jt = Lt.range;
       let yt = `--sp-hl:${h};`;
       return bt && t.highlight_current && _t && (yt += "box-shadow: inset 0 0 0 9999px var(--sp-hl);"), bt && _t && t.highlight_current_time_text && p && (yt += `color:${p};`), c`
                   <tr>
                     ${w ? c`<td class="time" style=${yt}>
                       <div class="timeWrap">
-                        <div class="timeSt">${Jt.label}</div>
-                        ${Lt ? c`<div class="timeHm">${Lt}</div>` : c``}
+                        <div class="timeSt">${Lt.label}</div>
+                        ${Jt ? c`<div class="timeHm">${Jt}</div>` : c``}
                       </div>
                     </td>` : c``}
 
-                    ${Se.map((De, R) => {
+                    ${Ae.map((Ce, R) => {
         const M = ae[R], O = this.getManualRowForDate(t, C, x, F?.[R]);
         O?.cells;
-        const Ze = O?.cell_styles ?? W, Ce = F[R] && this.fmtYMD(F[R]) === this.fmtYMD(/* @__PURE__ */ new Date()), Qt = this.getDatedCell(t, O ?? C, M, H(R), I.entries), Je = Qt.text, qt = Ze[M] ?? null, Gi = t.highlight_today && Ce ? "today" : "", Ee = t.merge_double_lessons ? qn(Ae, x, (z, U) => {
-          const q = this.getManualRowForDate(t, z, U, F?.[R]), Te = this.getDatedCell(t, q ?? z, M, H(R), I.entries);
+        const Ze = O?.cell_styles ?? W, Ee = F[R] && this.fmtYMD(F[R]) === this.fmtYMD(/* @__PURE__ */ new Date()), Qt = this.getDatedCell(t, O ?? C, M, H(R), I.entries), Le = Qt.text, qt = Ze[M] ?? null, Yi = t.highlight_today && Ee ? "today" : "", Te = t.merge_double_lessons ? Gn(De, x, (z, U) => {
+          const q = this.getManualRowForDate(t, z, U, F?.[R]), je = this.getDatedCell(t, q ?? z, M, H(R), I.entries);
           return {
-            text: Te.text,
-            notes: Te.notes,
+            text: je.text,
+            notes: je.notes,
             style: (q?.cell_styles ?? z?.cell_styles ?? [])[M] ?? null,
             subjectChanges: (q ?? z)?.subject_changes?.[t.days[M]] ?? [],
             cellDetails: this.getDatedCellDetails(t, q ?? z, M, H(R), I.entries)
           };
         }) : { covered: !1, span: 1 };
-        if (Ee.covered) return _;
-        const Yi = /\n\s*\n/.test(Je) ? "" : si(Je, t.subject_colors);
-        let Gt = `--sp-hl:${g};` + Yi + Vn(qt, d);
-        const Xi = !ee(Je), en = (() => {
-          if (!Ce || !Ut || M !== Ie || Ee.span <= 1) return !1;
-          const z = (O?.cell_times ?? C.cell_times)?.[M] ?? null, U = x + Ee.span - 1, q = Ae[U], Te = this.getManualRowForDate(t, q, U, F?.[R]), tn = (Te?.cell_times ?? q?.cell_times)?.[M] ?? null, Yt = z?.start || O?.start || C.start, Xt = tn?.end || Te?.end || q?.end;
+        if (Te.covered) return _;
+        const Xi = /\n\s*\n/.test(Le) ? "" : si(Le, t.subject_colors);
+        let Gt = `--sp-hl:${g};` + Xi + Zn(qt, d);
+        const en = !ee(Le), tn = (() => {
+          if (!Ee || !Ut || M !== Ie || Te.span <= 1) return !1;
+          const z = (O?.cell_times ?? C.cell_times)?.[M] ?? null, U = x + Te.span - 1, q = De[U], je = this.getManualRowForDate(t, q, U, F?.[R]), nn = (je?.cell_times ?? q?.cell_times)?.[M] ?? null, Yt = z?.start || O?.start || C.start, Xt = nn?.end || je?.end || q?.end;
           return !!Yt && !!Xt && this.isNowBetween(Yt, Xt);
-        })(), wt = bt && Xi && (Ce && (_t || en)) && t.highlight_current_text && u && r >= 0 && M === r ? u : "";
-        return wt && (Gt += `color:${wt};`), c`<td class=${Gi} style=${Gt} rowspan=${Ee.span} @mouseenter=${(z) => this.updatePreviewTooltip(t, z)} @click=${(z) => this.handlePreviewCell(t, z, x, M, H(R), Ee.span)}>${this.renderCell(Je, t, !!qt, wt, (O ?? C)?.subject_changes?.[t.days[M]] ?? [], this.getDatedCellDetails(t, O ?? C, M, H(R), I.entries))}${Qt.notes.map((z) => c`<div class="datedNote" style=${xi(z)}
+        })(), wt = bt && en && (Ee && (_t || tn)) && t.highlight_current_text && u && r >= 0 && M === r ? u : "";
+        return wt && (Gt += `color:${wt};`), c`<td class=${Yi} style=${Gt} rowspan=${Te.span} @mouseenter=${(z) => this.updatePreviewTooltip(t, z)} @click=${(z) => this.handlePreviewCell(t, z, x, M, H(R), Te.span)}>${this.renderCell(Le, t, !!qt, wt, (O ?? C)?.subject_changes?.[t.days[M]] ?? [], this.getDatedCellDetails(t, O ?? C, M, H(R), I.entries))}${Qt.notes.map((z) => c`<div class="datedNote" style=${xi(z)}
           title=${B(this) ? "Hinweis bearbeiten" : _}
           role=${B(this) ? "button" : _} tabindex=${B(this) ? "0" : _}
           @click=${(U) => this.handlePreviewNote(t, U, O ?? C, M, H(R), z)}
@@ -2344,7 +2346,7 @@ const J = (Me = class extends be {
       ` : c``}
     `;
   }
-}, Me.styles = Ti`
+}, ze.styles = ji`
     :host {
       display: block;
       width: 100%;
@@ -2558,45 +2560,50 @@ const J = (Me = class extends be {
 
     .cellWrap {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 2px;
       justify-items: center;
       line-height: 1.15;
     }
     .cellMulti {
       display: flex;
+      flex-wrap: wrap;
       gap: 10px;
       justify-content: center;
       align-items: flex-start;
     }
+    /* Keep parallel blocks side by side only while each has usable text width. */
+    .cellMulti > * {
+      flex: 1 1 4em;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
     .cellMulti > * + * {
       border-left: 1px solid var(--stundenplan-divider-color, var(--divider-color));
-      padding-left: 10px;
+      padding-left: min(10px, 6%);
     }
-    .cellMulti .cellWrap {
-      flex: 1 1 0;
+    .cellWrap > *, .notes > * {
       min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
     }
-    .subjectChange { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
+    .subjectChange { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.25em), 1fr)); gap: 8px; min-width: 0; overflow-wrap: anywhere; }
     .subjectChange > * { min-width: 0; }
-    .subjectChange > * + * { border-left: 1px solid var(--stundenplan-divider-color, var(--divider-color)); padding-left: 8px; }
+    .subjectChange > * + * { border-left: 1px solid var(--stundenplan-divider-color, var(--divider-color)); padding-left: min(8px, 6%); }
     .subjectChangeOriginal .fach, .subjectChangeOriginal .cellText { text-decoration: line-through; }
     .subjectChangeLabel { font-size: 10px; font-weight: normal; opacity: 0.8; margin-bottom: 4px; }
-    .subjectColorBlock { flex: 1 1 0; min-width: 0; padding: 4px; border-radius: 4px; }
+    .subjectColorBlock { min-width: 0; padding: min(4px, 6%); border-radius: 4px; }
     td.today .subjectColorBlock { box-shadow: inset 0 0 0 9999px var(--sp-hl); }
     .fach {
       font-weight: 800;
       font-size: var(--stundenplan-font-size-subject, 14px);
       letter-spacing: 0.2px;
-      white-space: nowrap;
-    }
-    table.equalColumns .fach {
-      white-space: normal;
     }
     .raum,
     .lehrer {
       font-size: var(--stundenplan-font-size-details, 12px);
       opacity: 0.9;
-      white-space: nowrap;
     }
 
     .datedNote { margin-top: 6px; padding: 3px 5px; border: 1px solid var(--divider-color); border-radius: 4px; font-size: var(--stundenplan-font-size-details, 12px); font-weight: 500; overflow-wrap: anywhere; }
@@ -2605,6 +2612,7 @@ const J = (Me = class extends be {
     .notes {
       margin-top: 4px;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 3px;
       justify-items: center;
       width: 100%;
@@ -2616,7 +2624,7 @@ const J = (Me = class extends be {
       font-size: var(--stundenplan-font-size-details, 11px);
       line-height: 1.25;
       opacity: 0.92;
-      padding: 3px 4px;
+      padding: 3px min(4px, 7%);
       border-radius: 8px;
       background: rgba(0, 0, 0, 0.04);
     }
@@ -2643,6 +2651,8 @@ const J = (Me = class extends be {
     .cellText {
       white-space: pre-line;
       display: inline-block;
+      max-width: 100%;
+      box-sizing: border-box;
       font-size: var(--stundenplan-font-size-subject, inherit);
     }
   
@@ -2719,7 +2729,7 @@ const J = (Me = class extends be {
     }
     ha-card.compact .note {
       font-size: var(--stundenplan-font-size-details, 10px);
-      padding: 2px 4px;
+      padding-block: 2px;
       border-radius: 7px;
     }
     ha-card.compact .dot {
@@ -2731,7 +2741,7 @@ const J = (Me = class extends be {
     ha-card.customHeaderGap .headerRow + .card {
       padding-top: 0;
     }
-`, Me);
+`, ze);
 Ye = /* @__PURE__ */ new WeakMap();
 Xe = /* @__PURE__ */ new WeakMap();
 et = /* @__PURE__ */ new WeakMap();
@@ -2741,30 +2751,30 @@ nt = /* @__PURE__ */ new WeakMap();
 st = /* @__PURE__ */ new WeakMap();
 rt = /* @__PURE__ */ new WeakMap();
 Z([
-  Ri({ attribute: !1 })
-], J.prototype, "hass", 1);
+  Bi({ attribute: !1 })
+], L.prototype, "hass", 1);
 Z([
   re()
-], J.prototype, "config", 1);
+], L.prototype, "config", 1);
 Z([
   re()
-], J.prototype, "_rowsCache", 1);
+], L.prototype, "_rowsCache", 1);
 Z([
   re()
-], J.prototype, "_noData", 1);
+], L.prototype, "_noData", 1);
 Z([
   re()
-], J.prototype, "_noDataMsg", 1);
+], L.prototype, "_noDataMsg", 1);
 Z([
   re()
-], J.prototype, "_jsonRows", 1);
+], L.prototype, "_jsonRows", 1);
 Z([
   re()
-], J.prototype, "_jsonStatus", 1);
+], L.prototype, "_jsonStatus", 1);
 Z([
   re()
-], J.prototype, "_jsonError", 1);
-let Fe = J;
+], L.prototype, "_jsonError", 1);
+let _e = L;
 function B(t) {
   for (let e = t; e; e = e.parentNode ?? e.host)
     if (e.localName === "hui-dialog-edit-card") return e;
@@ -2785,13 +2795,13 @@ function V(t, e = !1) {
   const i = String(t).trim().toLowerCase();
   return ["1", "true", "yes", "on"].includes(i) ? !0 : ["0", "false", "no", "off"].includes(i) ? !1 : e;
 }
-function Gn(t) {
+function Yn(t) {
   return (t ?? "").split(",").map((e) => e.trim()).filter((e) => e.length > 0);
 }
-function Yn(t) {
+function Xn(t) {
   return (t ?? []).map((e) => (e ?? "").toString().trim()).filter(Boolean).join(", ");
 }
-const Mt = class extends be {
+const Mt = class extends ye {
   constructor() {
     super(...arguments), this._unsubEntities = null, this._didSubEntities = !1, this._open = {
       general: !1,
@@ -2834,7 +2844,7 @@ const Mt = class extends be {
       if (e.preventDefault(), e.stopPropagation(), this._open = { ...this._open, dates: !0 }, this._datedReadOnly = !1, r) {
         const o = /* @__PURE__ */ new Date(`${n}T12:00:00`), l = (this._config.dated_entries ?? []).findIndex((u) => {
           const p = Ct({ dated_entries: [u] }).entries;
-          return Qe(a, { time: s }, 0, o, p).notes.some((f) => f.text === r.text && (f.color || "") === (r.color || "") && (f.background || "") === (r.background || ""));
+          return Qe(a, { time: s }, 0, o, p).notes.some((m) => m.text === r.text && (m.color || "") === (r.color || "") && (m.background || "") === (r.background || ""));
         });
         if (l < 0) {
           this._datedReadOnly = !0, this.requestUpdate();
@@ -2893,7 +2903,7 @@ const Mt = class extends be {
     this._config = this.normalizeConfig(this.clone(e));
   }
   normalizeConfig(e) {
-    return new Fe().normalizeConfig(e);
+    return new _e().normalizeConfig(e);
   }
   clone(e) {
     try {
@@ -2935,7 +2945,7 @@ const Mt = class extends be {
     if (n === "entity") {
       const s = (i ?? "").toString().trim();
       let r = "";
-      s && (r = this.hass?.states?.[s]?.attributes?.week_offset_entity || Ui(s)), this.emit({
+      s && (r = this.hass?.states?.[s]?.attributes?.week_offset_entity || Ki(s)), this.emit({
         ...this._config,
         source_type: "entity",
         source_entity: i,
@@ -2990,7 +3000,7 @@ const Mt = class extends be {
     if ((e.source_type ?? "manual") === "manual")
       i = [...e.rows ?? [], ...e.week_mode === "kw_parity" ? e.rows_b ?? [] : []];
     else if (e.source_type !== "json") {
-      const s = new Fe();
+      const s = new _e();
       s.hass = this.hass, i = s.getRowsResolved(e);
     }
     const n = [...e.hidden_subjects ?? []];
@@ -2998,46 +3008,58 @@ const Mt = class extends be {
       if (!j(s))
         for (const r of s.cells ?? [])
           for (const a of String(r).split(/\r?\n\s*\r?\n/)) {
-            const o = Hi(a);
+            const o = Wi(a);
             o && !/^[\s—–-]+$/.test(o) && n.push(o);
           }
     return at(n).sort((s, r) => s.localeCompare(r, "de"));
   }
   renderSubjectAliases() {
-    const e = this._config.subject_aliases ?? [], i = this._aliasDraft, n = async (s) => {
-      this._aliasDraft = { original: s?.subject, subject: s?.subject ?? "", name: s?.name ?? "" }, this.requestUpdate(), await this.updateComplete, this.shadowRoot.querySelector(".aliasForm input")?.focus();
+    const e = this._config.subject_aliases ?? [], i = this._aliasDraft, n = (this._config.source_type ?? "manual") !== "manual" || this._config.show_subject_label;
+    let s = !1;
+    if (n) {
+      const a = new _e();
+      a.hass = this.hass;
+      const o = Ci(this.hass, this._config, a.getActiveWeek(this._config));
+      s = o?.view_service === 1 && o.provider === "schulmanager" && !o.loading && !o.meta?.source_interface;
+    }
+    const r = async (a) => {
+      this._aliasDraft = { original: a?.subject, subject: a?.subject ?? "", name: a?.name ?? "" }, this.requestUpdate(), await this.updateComplete, this.shadowRoot.querySelector(".aliasForm input")?.focus();
     };
     return c`<div class="datedFields">
-      ${(this._config.source_type ?? "manual") !== "manual" || this._config.show_subject_label ? c`
+      ${n ? c`
         ${this.renderToggle("show_subject_label", "Kursbezeichnung anzeigen")}
-        <div class="hint">Optional aus der Stundenplan Suite mit der neuen Schulmanager-Anbindung (Schulmanager ab v0.14.0). Ohne Kursbezeichnung bleibt der Fachname sichtbar. Eigene Umbenennungen haben Vorrang; Filter und Fachfarben bleiben unverändert.</div><hr>` : _}
+        ${s ? c`<div class="infoBox" data-legacy-course-label-source>
+          <strong>Die bisherige Schulmanager-Anbindung liefert keine Kursbezeichnungen.</strong>
+          <div>Öffne in der <a href="/config/integrations/integration/stundenplan24_week" target="_blank" rel="noopener">Stundenplan Suite</a> beim verwendeten Eintrag <strong>Konfigurieren</strong> und wähle <strong>Neue Schulmanager-Schnittstelle verwenden</strong>. Der Schalter hier stellt die Datenquelle nicht um.</div>
+        </div>` : _}
+        <div class="hint">Die Anzeige ändert sich nur, wenn die Schule eine andere Kursbezeichnung liefert. Voraussetzung: Suite ab v0.5.0 mit neuer Schulmanager-Schnittstelle und Schulmanager Online ab v0.14.0. Eigene Umbenennungen haben Vorrang; Filter und Fachfarben bleiben unverändert.</div><hr>` : _}
       <strong>Dauerhaft umbenennen</strong>
       <div class="hint">In jeder Woche einen anderen Namen anzeigen, z. B. BSS → Sport. Filter und Fachfarben verwenden weiterhin das ursprüngliche Kürzel.</div>
-      ${e.map((s) => c`<div class="aliasRule"><button type="button" class="spBtn" aria-label=${"Umbenennung bearbeiten: " + s.subject} @click=${() => n(s)}>${s.subject} → ${s.name}</button>
-        <button type="button" class="datedRemove" aria-label=${"Umbenennung entfernen: " + s.subject}
+      ${e.map((a) => c`<div class="aliasRule"><button type="button" class="spBtn" aria-label=${"Umbenennung bearbeiten: " + a.subject} @click=${() => r(a)}>${a.subject} → ${a.name}</button>
+        <button type="button" class="datedRemove" aria-label=${"Umbenennung entfernen: " + a.subject}
           @click=${() => {
-      i?.original === s.subject && (this._aliasDraft = null), this.setValue("subject_aliases", e.filter((r) => r !== s));
+      i?.original === a.subject && (this._aliasDraft = null), this.setValue("subject_aliases", e.filter((o) => o !== a));
     }}>×</button></div>`)}
-      ${i ? c`<form class="datedFields aliasForm" @submit=${(s) => {
-      s.preventDefault();
-      const r = s.currentTarget, a = r.elements.subject.value.trim(), o = r.elements.alias.value.trim();
-      !a || !o || (this._aliasDraft = null, this.setValue("subject_aliases", Ci([...e.filter((l) => l.subject !== i.original), { subject: a, name: o }])));
+      ${i ? c`<form class="datedFields aliasForm" @submit=${(a) => {
+      a.preventDefault();
+      const o = a.currentTarget, l = o.elements.subject.value.trim(), d = o.elements.alias.value.trim();
+      !l || !d || (this._aliasDraft = null, this.setValue("subject_aliases", Ei([...e.filter((g) => g.subject !== i.original), { subject: l, name: d }])));
     }}>
-        <datalist id="alias-subjects">${this.getFilterSubjects().map((s) => c`<option value=${s}></option>`)}</datalist>
-        <label>Fach / Kürzel<input required name="subject" list="alias-subjects" placeholder="z. B. BSS" .value=${i.subject} @input=${(s) => i.subject = s.target.value}></label>
-        <label>Anzeigen als<input required name="alias" placeholder="z. B. Sport" .value=${i.name} @input=${(s) => i.name = s.target.value}></label>
+        <datalist id="alias-subjects">${this.getFilterSubjects().map((a) => c`<option value=${a}></option>`)}</datalist>
+        <label>Fach / Kürzel<input required name="subject" list="alias-subjects" placeholder="z. B. BSS" .value=${i.subject} @input=${(a) => i.subject = a.target.value}></label>
+        <label>Anzeigen als<input required name="alias" placeholder="z. B. Sport" .value=${i.name} @input=${(a) => i.name = a.target.value}></label>
         <button type="submit" class="spBtn">Zuordnung übernehmen</button>
         <button type="button" class="spBtn" @click=${() => {
       this._aliasDraft = null, this.requestUpdate();
     }}>Abbrechen</button>
-      </form>` : c`<button type="button" class="spBtn" @click=${() => n(null)}>+ Umbenennung hinzufügen</button>`}
+      </form>` : c`<button type="button" class="spBtn" @click=${() => r(null)}>+ Umbenennung hinzufügen</button>`}
     </div>`;
   }
   renderFilterSettings() {
     if (!this._open.filters) return this.renderSection("Inhalte filtern", "filters", _);
-    const e = this._config.hidden_subjects ?? [], i = this.getFilterSubjects(), n = new Fe();
+    const e = this._config.hidden_subjects ?? [], i = this.getFilterSubjects(), n = new _e();
     n.hass = this.hass;
-    const s = gn(this.hass, this._config, n.getActiveWeek(this._config)), r = this.renderCardSubjectFilters(e, i, !!s);
+    const s = mn(this.hass, this._config, n.getActiveWeek(this._config)), r = this.renderCardSubjectFilters(e, i, !!s);
     return this.renderSection("Inhalte filtern", "filters", c`
       ${s ? c`<div class="infoBox suiteFilters" data-suite-filters>
         <strong>Bereits durch die Suite ausgeblendet</strong>
@@ -3096,57 +3118,57 @@ const Mt = class extends be {
     const r = this._config, a = r.dated_entries ?? [], o = a.map((u, p) => ({ raw: u, index: p })).filter(({ raw: u }) => u?.action === "replace" === i), l = o.filter(({ raw: u }) => !ii(u, this._datedToday));
     !i && this._datedDraftEntry && l.push({ raw: this._datedDraftEntry, index: -1 }), i && this._datedReplacementDraft && l.push({ raw: this._datedReplacementDraft, index: -2 });
     const d = o.filter(({ raw: u }) => ii(u, this._datedToday)), g = (u) => Array.isArray(u) ? u.join(", ") : typeof u == "string" ? u : "", h = ({ raw: u, index: p }) => {
-      const f = u && typeof u == "object" ? u : {}, k = lt(u), S = pe(f), v = $i(f, this._datedToday);
+      const m = u && typeof u == "object" ? u : {}, k = lt(u), S = pe(m), v = $i(m, this._datedToday);
       return c`<details class="datedEntry" data-entry-index=${p} .open=${this._datedOpen === p}>
-          <summary><span class="datedTitle">${i ? `${f.subject || "Fach"} → ${f.text || "Neuer Fachname"}` : v.title}</span><span class="datedMeta">${p < 0 ? "Entwurf · " : ""}${v.detail}</span>
+          <summary><span class="datedTitle">${i ? `${m.subject || "Fach"} → ${m.text || "Neuer Fachname"}` : v.title}</span><span class="datedMeta">${p < 0 ? "Entwurf · " : ""}${v.detail}</span>
             <button type="button" class="datedRemove" aria-label=${p < 0 ? "Entwurf verwerfen" : "Eintrag entfernen"}
               title=${p < 0 ? "Entwurf verwerfen" : `${v.title} entfernen`} @click=${(w) => {
         if (w.preventDefault(), w.stopPropagation(), this._datedOpen = -1, p < 0) {
           this[p === -1 ? "_datedDraftEntry" : "_datedReplacementDraft"] = null, this.requestUpdate();
           return;
         }
-        this.setValue("dated_entries", a.filter((m, y) => y !== p));
+        this.setValue("dated_entries", a.filter((f, y) => y !== p));
       }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
           </summary>
           <div class="datedFields">
             ${p < 0 ? c`<div class="hint">${i ? "Noch nicht übernommen. Erst mit ursprünglichem Fach, neuem Fachnamen und Datum wird daraus eine Abweichung." : "Noch nicht übernommen. Erst mit Text, Datum und Stunde wird daraus ein Termin. Weitere Fachklicks ändern nur diesen Entwurf."}</div>` : _}
-            <label class="subjectChoice"><input type="checkbox" .checked=${f.enabled !== !1}
+            <label class="subjectChoice"><input type="checkbox" .checked=${m.enabled !== !1}
               @change=${(w) => this.updateDatedEntry(p, { enabled: w.target.checked })}><span>Aktiv</span></label>
-            ${i ? c`<label>Ursprüngliches Fach<input type="text" .value=${f.subject ?? ""} placeholder="z. B. Sport oder Mathe"
-              @change=${(w) => this.updateDatedEntry(p, { subject: w.target.value })}></label>` : S ? _ : c`<details class="legacyAssignment"><summary>Bisherige Fachzuordnung: ${f.subject || "nicht angegeben"}</summary>
+            ${i ? c`<label>Ursprüngliches Fach<input type="text" .value=${m.subject ?? ""} placeholder="z. B. Sport oder Mathe"
+              @change=${(w) => this.updateDatedEntry(p, { subject: w.target.value })}></label>` : S ? _ : c`<details class="legacyAssignment"><summary>Bisherige Fachzuordnung: ${m.subject || "nicht angegeben"}</summary>
               <div class="datedFields"><div class="hint">Dieser ältere Eintrag gilt weiterhin nur beim gewählten Fach. Für die Umstellung Unterrichtsstunden angeben; danach gilt er dort unabhängig vom Fachnamen.</div>
-              <label>Fach für bisherigen Eintrag<input type="text" .value=${f.subject ?? ""} @change=${(w) => this.updateDatedEntry(p, { subject: w.target.value })}></label>
-              <button type="button" class="spBtn" ?disabled=${!g(f.periods).trim()} @click=${() => {
-        const w = { ...f, match: "period" };
+              <label>Fach für bisherigen Eintrag<input type="text" .value=${m.subject ?? ""} @change=${(w) => this.updateDatedEntry(p, { subject: w.target.value })}></label>
+              <button type="button" class="spBtn" ?disabled=${!g(m.periods).trim()} @click=${() => {
+        const w = { ...m, match: "period" };
         delete w.subject;
-        const m = [...a];
-        m[p] = w, this.setValue("dated_entries", m);
+        const f = [...a];
+        f[p] = w, this.setValue("dated_entries", f);
       }}>Auf Datum und Stunde umstellen</button></div>
             </details>`}
-            <label>${f.action === "replace" ? "Neuer Fachname" : "Termin / Hinweis"}<input type="text" data-note-text .value=${f.text ?? ""}
-              placeholder=${f.action === "replace" ? "z. B. Schwimmen" : "z. B. Schulaufgabe"}
+            <label>${m.action === "replace" ? "Neuer Fachname" : "Termin / Hinweis"}<input type="text" data-note-text .value=${m.text ?? ""}
+              placeholder=${m.action === "replace" ? "z. B. Schwimmen" : "z. B. Schulaufgabe"}
               @change=${(w) => this.updateDatedEntry(p, { text: w.target.value })}></label>
-            <label>${S ? "Unterrichtsstunden" : "Stunden (optional)"}<input type="text" .value=${g(f.periods)} placeholder="z. B. 1, 2"
+            <label>${S ? "Unterrichtsstunden" : "Stunden (optional)"}<input type="text" .value=${g(m.periods)} placeholder="z. B. 1, 2"
               @change=${(w) => this.updateDatedEntry(p, { periods: w.target.value })}></label>
             <div class="hint">${S ? "Nummern der Unterrichtsstunden, z. B. 1 oder 1, 2. Der Termin gilt dort unabhängig vom Fachnamen." : "Leer lassen = alle Stunden des gewählten Fachs. Für einzelne Unterrichtsstunden z. B. 1, 2 eintragen."}</div>
             <div class="dateAdd"><label>Datum auswählen<input type="date" aria-label="Datum auswählen"></label>
               <button type="button" class="spBtn" @click=${(w) => {
-        const m = w.currentTarget.parentElement.querySelector("input");
-        if (!m.value || !m.checkValidity()) {
-          m.reportValidity();
+        const f = w.currentTarget.parentElement.querySelector("input");
+        if (!f.value || !f.checkValidity()) {
+          f.reportValidity();
           return;
         }
-        const y = g(f.dates ?? f.date).split(/[,;\n]/).map(($) => $.trim()).filter(Boolean);
-        this.updateDatedEntry(p, { dates: [.../* @__PURE__ */ new Set([...y, m.value])] });
+        const y = g(m.dates ?? m.date).split(/[,;\n]/).map(($) => $.trim()).filter(Boolean);
+        this.updateDatedEntry(p, { dates: [.../* @__PURE__ */ new Set([...y, f.value])] });
       }}>Datum hinzufügen</button>
             </div>
-            <label>Termine (JJJJ-MM-TT, mit Komma getrennt)<textarea rows="2" .value=${g(f.dates ?? f.date)}
+            <label>Termine (JJJJ-MM-TT, mit Komma getrennt)<textarea rows="2" .value=${g(m.dates ?? m.date)}
               @change=${(w) => this.updateDatedEntry(p, { dates: w.target.value })}></textarea></label>
-            ${f.action !== "replace" ? c`<details class="datedColors"><summary>Hinweisfarben (optional)</summary>
+            ${m.action !== "replace" ? c`<details class="datedColors"><summary>Hinweisfarben (optional)</summary>
               <div class="datedFields">
                 <div class="hint">Färbt nur den Hinweis, nicht die Fachzelle. Ohne Auswahl bleibt die bisherige Darstellung erhalten.</div>
-                ${this.renderColorPicker("Hinweis: Text", ue(f.color), (w) => this.updateDatedEntry(p, { color: ue(w) }), "#ffffff")}
-                ${this.renderColorPicker("Hinweis: Hintergrund", ue(f.background), (w) => this.updateDatedEntry(p, { background: ue(w) }), "#ffeb3b", 0.25)}
+                ${this.renderColorPicker("Hinweis: Text", ue(m.color), (w) => this.updateDatedEntry(p, { color: ue(w) }), "#ffffff")}
+                ${this.renderColorPicker("Hinweis: Hintergrund", ue(m.background), (w) => this.updateDatedEntry(p, { background: ue(w) }), "#ffeb3b", 0.25)}
               </div>
             </details>` : _}
             ${k ? c`<div class="hint" role="status">${k} Dieser Eintrag wird noch nicht angewendet.</div>` : _}
@@ -3406,9 +3428,9 @@ const Mt = class extends be {
           <details
             class="rowPanel"
             ?open=${this._rowOpen?.[o] ?? !1}
-            @toggle=${(f) => {
+            @toggle=${(m) => {
         try {
-          this._rowOpen[o] = !!f?.target?.open;
+          this._rowOpen[o] = !!m?.target?.open;
         } catch {
         }
       }}
@@ -3426,7 +3448,7 @@ const Mt = class extends be {
                   label="Zeit / Stunde"
                   .value=${(a.time ?? "").toString()}
                   placeholder="z. B. 1. 08:00–08:45"
-                  @input=${(f) => this.updateManualRow(o, { time: f?.target?.value ?? "" })}
+                  @input=${(m) => this.updateManualRow(o, { time: m?.target?.value ?? "" })}
                 ></ha-input>
 
                 <div class="optRow">
@@ -3434,7 +3456,7 @@ const Mt = class extends be {
                     <div class="optTitle">Pause</div>
                     <div class="sub">Zeile als Pause rendern (colspan).</div>
                   </div>
-                  <ha-switch .checked=${l} @change=${(f) => this.toggleManualBreak(o, !!f?.target?.checked)}></ha-switch>
+                  <ha-switch .checked=${l} @change=${(m) => this.toggleManualBreak(o, !!m?.target?.checked)}></ha-switch>
                 </div>
               </div>
 
@@ -3443,42 +3465,42 @@ const Mt = class extends be {
                       label="Pausentext"
                       .value=${p}
                       placeholder="z. B. Große Pause"
-                      @input=${(f) => this.updateManualRow(o, { label: f?.target?.value ?? "" })}
+                      @input=${(m) => this.updateManualRow(o, { label: m?.target?.value ?? "" })}
                     ></ha-input>
                   ` : c`
                     <div class="grid2" style="margin-top:10px;">
                       <ha-input
                         label="Start (HH:MM)"
                         .value=${h}
-                        @input=${(f) => this.updateManualRow(o, { start: f?.target?.value ?? "" })}
+                        @input=${(m) => this.updateManualRow(o, { start: m?.target?.value ?? "" })}
                       ></ha-input>
                       <ha-input
                         label="Ende (HH:MM)"
                         .value=${u}
-                        @input=${(f) => this.updateManualRow(o, { end: f?.target?.value ?? "" })}
+                        @input=${(m) => this.updateManualRow(o, { end: m?.target?.value ?? "" })}
                       ></ha-input>
                     </div>
 
                     <div class="cellsGrid">
-                      ${i.map((f, k) => {
+                      ${i.map((m, k) => {
         const S = (g.cells?.[k] ?? "").toString(), v = (Array.isArray(g.cell_styles) ? g.cell_styles?.[k] : void 0) ?? {}, w = typeof v?.bg_alpha == "number" && !Number.isNaN(v.bg_alpha) ? v.bg_alpha : 0.18;
         return c`
                           <div class="cellEditor">
-                            <div class="cellEditorHead">${f}</div>
+                            <div class="cellEditorHead">${m}</div>
 
                             <textarea
                               class="lessonArea" rows="2"
                               .value=${S}
-                              @input=${(m) => this.updateManualCell(o, k, m?.target?.value ?? "")}
+                              @input=${(f) => this.updateManualCell(o, k, f?.target?.value ?? "")}
                               placeholder="Fach&#10;Raum&#10;Lehrer + Info-Zeilen"
                             ></textarea>
 
                             <div class=${this._showCellStyles ? "cellStyles" : "cellStyles cellStyles--hidden"}>
-                              ${this.renderColorPicker("Hintergrund", Ni(v) ?? "", (m) => {
-          const y = At(m);
-          this.updateManualCellStyle(o, k, m ? { bg: m, bg_alpha: y.alpha } : { bg: "", bg_alpha: 0.18 });
+                              ${this.renderColorPicker("Hintergrund", Oi(v) ?? "", (f) => {
+          const y = At(f);
+          this.updateManualCellStyle(o, k, f ? { bg: f, bg_alpha: y.alpha } : { bg: "", bg_alpha: 0.18 });
         }, "#2196f3", w)}
-                              ${this.renderColorPicker("Text", v.color ?? "", (m) => this.updateManualCellStyle(o, k, { color: m }), "#ffffff")}
+                              ${this.renderColorPicker("Text", v.color ?? "", (f) => this.updateManualCellStyle(o, k, { color: f }), "#ffffff")}
                             </div>
                           </div>
                         `;
@@ -3550,7 +3572,7 @@ const Mt = class extends be {
   }
   renderConfigColor(e, i, n, s = 1) {
     return this.renderColorPicker(e, this._config[i], (r) => {
-      this.setValue(i, r || Fe.getStubConfig()[i]);
+      this.setValue(i, r || _e.getStubConfig()[i]);
     }, n, s);
   }
   updateSubjectColor(e, i) {
@@ -3595,7 +3617,7 @@ const Mt = class extends be {
   }
   resetTypography() {
     const e = { ...this._config, title_font_size: 20 };
-    for (const { key: i } of _e) delete e[i];
+    for (const { key: i } of be) delete e[i];
     this.emit(e);
   }
   renderSourceSettings() {
@@ -3853,7 +3875,7 @@ placeholder="sensor.stundenplan"
     const e = this._config;
     return c`
       <div class="wrap">
-        <div class="editorBrand"><img src=${bn} alt="" width="32" height="32"><span>Stundenplan Card</span></div>
+        <div class="editorBrand"><img src=${yn} alt="" width="32" height="32"><span>Stundenplan Card</span></div>
         ${this.renderSection(
       "Allgemein",
       "general",
@@ -3864,8 +3886,8 @@ placeholder="sensor.stundenplan"
 
               <ha-input
                 label="Schultage (CSV)"
-                .value=${Yn(e.days ?? [])}
-                @input=${(i) => this.setValue("days", Gn(i.target.value))}
+                .value=${Xn(e.days ?? [])}
+                @input=${(i) => this.setValue("days", Yn(i.target.value))}
                 hint="Beispiel: Mo, Di, Mi, Do, Fr"
               ></ha-input>
             </div>
@@ -3994,7 +4016,7 @@ placeholder="sensor.stundenplan"
       const n = i.target.value, s = n === "" ? 20 : Number(n);
       this.setValue("title_font_size", Number.isFinite(s) ? Math.max(10, Math.min(40, s)) : 20);
     }}></ha-input>
-              ${this.renderTypographyInput(_e.find(({ key: i }) => i === "font_size_title_compact"))}
+              ${this.renderTypographyInput(be.find(({ key: i }) => i === "font_size_title_compact"))}
               <ha-input class="gridFull" label="Titel-Schriftfamilie (optional)"
                 .value=${e.title_font_family ?? ""}
                 @input=${(i) => this.onText(i, "title_font_family")}></ha-input>
@@ -4002,12 +4024,12 @@ placeholder="sensor.stundenplan"
           ` : _}
           <div class=${e.show_title !== !1 ? "generalDivider" : "generalDivider first"}>Kopfzeile & Tabelle</div>
           <div class="grid2">
-            ${["header_table_gap", "font_size_header"].map((i) => this.renderTypographyInput(_e.find((n) => n.key === i)))}
+            ${["header_table_gap", "font_size_header"].map((i) => this.renderTypographyInput(be.find((n) => n.key === i)))}
             <div class="hint gridFull">Der Abstand gilt unterhalb von Titel und Navigation: leer = bisheriger Abstand, 0 = kein zusätzlicher Abstand.</div>
           </div>
           <div class="generalDivider">Stunden & Inhalte</div>
           <div class="grid2">
-            ${["font_size_time", "font_size_subject", "font_size_details", "row_height"].map((i) => this.renderTypographyInput(_e.find((n) => n.key === i)))}
+            ${["font_size_time", "font_size_subject", "font_size_details", "row_height"].map((i) => this.renderTypographyInput(be.find((n) => n.key === i)))}
             <div class="hint gridFull">Die Mindesthöhe gilt pro Stundenzeile. Mehrzeilige Inhalte dürfen die Zeile vergrößern; Pausenzeilen bleiben kompakt.</div>
           </div>
           <button type="button" class="spBtn" @click=${() => this.resetTypography()}>Größen zurücksetzen</button>
@@ -4058,7 +4080,7 @@ placeholder="sensor.stundenplan"
 Mt.properties = {
   hass: {},
   _config: { state: !0 }
-}, Mt.styles = Ti`
+}, Mt.styles = ji`
     :host {
       display: block;
       min-width: 0;
@@ -4575,22 +4597,22 @@ Mt.properties = {
       outline-offset: 3px;
     }
   `;
-let Ki = Mt;
+let Ii = Mt;
 Z([
   re()
-], Ki.prototype, "_open", 2);
-customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Fe);
-customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", Ki);
-window.__STUNDENPLAN_CARD_VERSION = "v3.12.0";
+], Ii.prototype, "_open", 2);
+customElements.get("stundenplan-card") || customElements.define("stundenplan-card", _e);
+customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", Ii);
+window.__STUNDENPLAN_CARD_VERSION = "v3.12.1";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.12.0 (marker: STUNDENPLAN_CARD_v3.12.0)",
+  description: "Stundenplan Card v3.12.1 (marker: STUNDENPLAN_CARD_v3.12.1)",
   preview: !0
 });
 export {
-  Fe as StundenplanCard,
-  Ki as StundenplanCardEditor
+  _e as StundenplanCard,
+  Ii as StundenplanCardEditor
 };

@@ -3,7 +3,7 @@ import { CalendarSource } from "./calendar-entries.js";
 import { HolidaySource, holidayTitles, normalizeHolidayTitles, holidaysOnDate, holidayPeriod } from "./holiday-calendar.js";
 import { normalizeSubjectColors, subjectColorStyle } from "./subject-colors.js";
 import { parseTimeRange, timeLabelParts } from "./time-label.js";
-import { suiteFilterInfo } from "./suite-filters.js";
+import { suiteFilterInfo, timetableSourceAttributes } from "./suite-filters.js";
 import { TimetableView, weekendOffset, weekKey, rowKey } from "./timetable-view.js";
 import { normalizeCellDetails, findCellDetails } from "./cell-details.js";
 import cardBrandIcon from "./assets/icon-editor.png?inline";
@@ -2416,45 +2416,50 @@ const v = (D = class extends U {
 
     .cellWrap {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 2px;
       justify-items: center;
       line-height: 1.15;
     }
     .cellMulti {
       display: flex;
+      flex-wrap: wrap;
       gap: 10px;
       justify-content: center;
       align-items: flex-start;
     }
+    /* Keep parallel blocks side by side only while each has usable text width. */
+    .cellMulti > * {
+      flex: 1 1 4em;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
     .cellMulti > * + * {
       border-left: 1px solid var(--stundenplan-divider-color, var(--divider-color));
-      padding-left: 10px;
+      padding-left: min(10px, 6%);
     }
-    .cellMulti .cellWrap {
-      flex: 1 1 0;
+    .cellWrap > *, .notes > * {
       min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
     }
-    .subjectChange { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
+    .subjectChange { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.25em), 1fr)); gap: 8px; min-width: 0; overflow-wrap: anywhere; }
     .subjectChange > * { min-width: 0; }
-    .subjectChange > * + * { border-left: 1px solid var(--stundenplan-divider-color, var(--divider-color)); padding-left: 8px; }
+    .subjectChange > * + * { border-left: 1px solid var(--stundenplan-divider-color, var(--divider-color)); padding-left: min(8px, 6%); }
     .subjectChangeOriginal .fach, .subjectChangeOriginal .cellText { text-decoration: line-through; }
     .subjectChangeLabel { font-size: 10px; font-weight: normal; opacity: 0.8; margin-bottom: 4px; }
-    .subjectColorBlock { flex: 1 1 0; min-width: 0; padding: 4px; border-radius: 4px; }
+    .subjectColorBlock { min-width: 0; padding: min(4px, 6%); border-radius: 4px; }
     td.today .subjectColorBlock { box-shadow: inset 0 0 0 9999px var(--sp-hl); }
     .fach {
       font-weight: 800;
       font-size: var(--stundenplan-font-size-subject, 14px);
       letter-spacing: 0.2px;
-      white-space: nowrap;
-    }
-    table.equalColumns .fach {
-      white-space: normal;
     }
     .raum,
     .lehrer {
       font-size: var(--stundenplan-font-size-details, 12px);
       opacity: 0.9;
-      white-space: nowrap;
     }
 
     .datedNote { margin-top: 6px; padding: 3px 5px; border: 1px solid var(--divider-color); border-radius: 4px; font-size: var(--stundenplan-font-size-details, 12px); font-weight: 500; overflow-wrap: anywhere; }
@@ -2463,6 +2468,7 @@ const v = (D = class extends U {
     .notes {
       margin-top: 4px;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 3px;
       justify-items: center;
       width: 100%;
@@ -2474,7 +2480,7 @@ const v = (D = class extends U {
       font-size: var(--stundenplan-font-size-details, 11px);
       line-height: 1.25;
       opacity: 0.92;
-      padding: 3px 4px;
+      padding: 3px min(4px, 7%);
       border-radius: 8px;
       background: rgba(0, 0, 0, 0.04);
     }
@@ -2501,6 +2507,8 @@ const v = (D = class extends U {
     .cellText {
       white-space: pre-line;
       display: inline-block;
+      max-width: 100%;
+      box-sizing: border-box;
       font-size: var(--stundenplan-font-size-subject, inherit);
     }
   
@@ -2577,7 +2585,7 @@ const v = (D = class extends U {
     }
     ha-card.compact .note {
       font-size: var(--stundenplan-font-size-details, 10px);
-      padding: 2px 4px;
+      padding-block: 2px;
       border-radius: 7px;
     }
     ha-card.compact .dot {
@@ -2958,6 +2966,15 @@ const ut = class ut extends U {
   renderSubjectAliases() {
     const rules = this._config.subject_aliases ?? [];
     const draft = this._aliasDraft;
+    const showLabelOption = (this._config.source_type ?? "manual") !== "manual" || this._config.show_subject_label;
+    let legacySchulmanager = false;
+    if (showLabelOption) {
+      const reader = new Xt();
+      reader.hass = this.hass;
+      const attrs = timetableSourceAttributes(this.hass, this._config, reader.getActiveWeek(this._config));
+      legacySchulmanager = attrs?.view_service === 1 && attrs.provider === "schulmanager" &&
+        !attrs.loading && !attrs.meta?.source_interface;
+    }
     const edit = async rule => {
       this._aliasDraft = { original: rule?.subject, subject: rule?.subject ?? "", name: rule?.name ?? "" };
       this.requestUpdate();
@@ -2965,9 +2982,13 @@ const ut = class ut extends U {
       this.shadowRoot.querySelector('.aliasForm input')?.focus();
     };
     return d`<div class="datedFields">
-      ${(this._config.source_type ?? "manual") !== "manual" || this._config.show_subject_label ? d`
+      ${showLabelOption ? d`
         ${this.renderToggle("show_subject_label", "Kursbezeichnung anzeigen")}
-        <div class="hint">Optional aus der Stundenplan Suite mit der neuen Schulmanager-Anbindung (Schulmanager ab v0.14.0). Ohne Kursbezeichnung bleibt der Fachname sichtbar. Eigene Umbenennungen haben Vorrang; Filter und Fachfarben bleiben unverändert.</div><hr>` : f}
+        ${legacySchulmanager ? d`<div class="infoBox" data-legacy-course-label-source>
+          <strong>Die bisherige Schulmanager-Anbindung liefert keine Kursbezeichnungen.</strong>
+          <div>Öffne in der <a href="/config/integrations/integration/stundenplan24_week" target="_blank" rel="noopener">Stundenplan Suite</a> beim verwendeten Eintrag <strong>Konfigurieren</strong> und wähle <strong>Neue Schulmanager-Schnittstelle verwenden</strong>. Der Schalter hier stellt die Datenquelle nicht um.</div>
+        </div>` : f}
+        <div class="hint">Die Anzeige ändert sich nur, wenn die Schule eine andere Kursbezeichnung liefert. Voraussetzung: Suite ab v0.5.0 mit neuer Schulmanager-Schnittstelle und Schulmanager Online ab v0.14.0. Eigene Umbenennungen haben Vorrang; Filter und Fachfarben bleiben unverändert.</div><hr>` : f}
       <strong>Dauerhaft umbenennen</strong>
       <div class="hint">In jeder Woche einen anderen Namen anzeigen, z. B. BSS → Sport. Filter und Fachfarben verwenden weiterhin das ursprüngliche Kürzel.</div>
       ${rules.map(rule => d`<div class="aliasRule"><button type="button" class="spBtn" aria-label=${"Umbenennung bearbeiten: " + rule.subject} @click=${() => edit(rule)}>${rule.subject} → ${rule.name}</button>
@@ -4611,14 +4632,14 @@ $([
 ], ht.prototype, "_open", 2);
 customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Xt);
 customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", ht);
-window.__STUNDENPLAN_CARD_VERSION = "v3.12.0";
+window.__STUNDENPLAN_CARD_VERSION = "v3.12.1";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.12.0 (marker: STUNDENPLAN_CARD_v3.12.0)",
+  description: "Stundenplan Card v3.12.1 (marker: STUNDENPLAN_CARD_v3.12.1)",
   preview: !0
 });
 export {

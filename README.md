@@ -30,6 +30,10 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
+> **Neu ab v3.12.1:** Lange Texte bleiben auch in schmalen Stundenplanzellen lesbar.
+> Der Karteneditor erklärt bei der bisherigen Schulmanager-Anbindung, wie du
+> Kursbezeichnungen verfügbar machst. [Details und Update](RELEASE_NOTES_3.12.1.md).
+
 > **Neu ab v3.12.0:** Die Karte kann optional die Kursbezeichnungen der Schule
 > anzeigen. Dafür braucht sie **Suite v0.5.0** mit direkter Schulmanager-Anbindung
 > und **Schulmanager Online ab v0.14.0**. [Details und Update](RELEASE_NOTES_3.12.0.md).
