@@ -251,6 +251,7 @@ customElements.define('ha-card',HaCard);
   await require('./test-time-label-browser.cjs')(browser,'http://127.0.0.1:'+server.address().port);
   await require('./test-subject-change-browser.cjs')(browser,'http://127.0.0.1:'+server.address().port);
   await require('./test-subject-label-browser.cjs')(browser,'http://127.0.0.1:'+server.address().port);
+  await require('./test-lesson-status-browser.cjs')(browser,'http://127.0.0.1:'+server.address().port);
   assert.deepEqual(errors,[]);
   const oldPage=await browser.newPage();
   const newPage=await browser.newPage();

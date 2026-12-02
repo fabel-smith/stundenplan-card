@@ -27,3 +27,24 @@ subject_colors:
   aktueller Fachtext und farbige Hinweise behalten ihre eigenen Hervorhebungen.
 - Ohne konfigurierte Fachfarben bleibt die Darstellung unveraendert.
 - Die Quelldaten werden nicht veraendert.
+
+## Ausfall und Änderungen (ab v3.13.0)
+
+Unter **Farben → Ausfall & Änderungen** lassen sich Ausfälle und Änderungen
+auf dieser Karte getrennt einstellen. **Kein Hintergrund** entfernt die
+jeweilige Statusfläche, nicht den normalen Zeilenhintergrund. **Zurücksetzen**
+verwendet wieder die Farbe aus der Datenquelle.
+
+```yaml
+cancelled_background: transparent
+cancelled_text_color: "#f44336"
+changed_background: transparent
+changed_text_color: "#ffffff"
+strike_cancelled_subject: true
+```
+
+Die Textfarbe gilt für den betroffenen Eintrag, nicht für regulären
+Parallelunterricht. Sind beide Status in einer Zelle enthalten, hat der Ausfall
+beim Hintergrund Vorrang. Beim Durchstreichen bleibt „Entfällt:“ lesbar und nur
+der ausgefallene Fachname wird durchgestrichen. Ohne Einstellungen bleibt die
+bisherige Darstellung erhalten.

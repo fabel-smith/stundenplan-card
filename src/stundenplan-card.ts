@@ -777,9 +777,53 @@ const appearanceFields = [
   { key: "row_background", variable: "--stundenplan-row-background", label: "Zeilenhintergrund", theme: "--card-background-color", fallback: "#ffffff" },
   { key: "divider_color", variable: "--stundenplan-divider-color", label: "Trennlinien", theme: "--divider-color", fallback: "#e0e0e0" }
 ];
+const lessonColorFields = {
+  cancelled: { label: "Ausfall", background: "cancelled_background", color: "cancelled_text_color", bg: "#d32f2f", fg: "#ff5252", alpha: 0.20 },
+  changed: { label: "Änderung", background: "changed_background", color: "changed_text_color", bg: "#f9a825", fg: "#ffb300", alpha: 0.18 }
+};
 function normalizeCssColor(value) {
   const color = typeof value === "string" ? value.trim() : "";
   return color && !/[;{}]/.test(color) && CSS.supports("color", color) ? color : "";
+}
+function normalizeLessonColors(config) {
+  const result = {};
+  for (const { background, color } of Object.values(lessonColorFields)) {
+    for (const key of [background, color]) {
+      const value = normalizeCssColor(config[key]);
+      if (value) result[key] = value.toLowerCase() === "transparent" ? "transparent" : value;
+    }
+  }
+  return result;
+}
+function cancelledSubjectParts(label) {
+  return /^(Entfällt:\s*)(\S.*)$/iu.exec(label);
+}
+function lessonBlockStatus(block, changes) {
+  const head = block.trim().split(/\r?\n/, 1)[0];
+  if (cancelledSubjectParts(head)) return "cancelled";
+  if (/\s*\(geändert\)$/iu.test(head) || changes.some(change => mergedCellTextKey(change.current) === mergedCellTextKey(block))) return "changed";
+  return null;
+}
+function lessonCellAppearance(text, changes, style, config) {
+  if (!Object.values(lessonColorFields).some(({ background, color }) => config[background] || config[color])) return { style, colors: {} };
+  const statuses = new Set(text.split(/\n\s*\n/).map(block => lessonBlockStatus(block, changes)).filter(Boolean));
+  const status = statuses.has("cancelled") ? "cancelled" : statuses.has("changed") ? "changed" : null;
+  if (!status) return { style, colors: {} };
+  const colors = {};
+  for (const key of statuses) {
+    const color = config[lessonColorFields[key].color];
+    if (color) colors[key] = color;
+  }
+  const background = config[lessonColorFields[status].background];
+  const adjusted = { ...style };
+  if (background === "transparent") delete adjusted.bg;
+  else if (background) Object.assign(adjusted, { bg: background, bg_alpha: 1 });
+  if (Object.keys(colors).length && style?.color) {
+    // The Suite styles the whole cell; custom text colors belong to individual entries.
+    colors[status] ??= normalizeCssColor(style.color);
+    delete adjusted.color;
+  }
+  return { style: adjusted, colors };
 }
 function datedNoteStyle(note) {
   const color = normalizeCssColor(note.color), background = normalizeCssColor(note.background);
@@ -1090,6 +1134,7 @@ const v = (D = class extends U {
       hidden_subjects: [],
       subject_aliases: [],
       show_subject_label: !1,
+      strike_cancelled_subject: !1,
       subject_colors: [],
       merge_double_lessons: !1,
       equal_column_widths: !1,
@@ -1191,6 +1236,7 @@ const v = (D = class extends U {
       title_font_family: (t.title_font_family ?? e.title_font_family ?? "").toString(),
       ...normalizeTypography(t),
       ...normalizeAppearance(t),
+      ...normalizeLessonColors(t),
       show_header_date: t.show_header_date ?? e.show_header_date,
       show_time_column: t.show_time_column ?? e.show_time_column,
       show_week_navigation: t.show_week_navigation ?? e.show_week_navigation,
@@ -1198,6 +1244,7 @@ const v = (D = class extends U {
       hidden_subjects: normalizeHiddenSubjects(t.hidden_subjects),
       subject_aliases: normalizeSubjectAliases(t.subject_aliases),
       show_subject_label: E(t.show_subject_label, !1),
+      strike_cancelled_subject: E(t.strike_cancelled_subject, !1),
       subject_colors: normalizeSubjectColors(t.subject_colors),
       dated_entries: Array.isArray(t.dated_entries) ? t.dated_entries : [],
       show_upcoming_notes: E(t.show_upcoming_notes, !1),
@@ -1837,7 +1884,7 @@ const v = (D = class extends U {
     const p = s.slice(1).filter((u) => o(u));
     return { fach: n, raum: _, lehrer: h, notes: p.length ? p : void 0 };
   }
-  renderCell(t, e, cellOverride = false, currentColor = "", subjectChanges = [], cellDetails = []) {
+  renderCell(t, e, cellOverride = false, currentColor = "", subjectChanges = [], cellDetails = [], statusColors = {}) {
     const raw = (t ?? "").toString();
     const filtered0 = this.filterCellText(raw, e);
     if (yt(filtered0)) return d``;
@@ -1899,12 +1946,17 @@ const v = (D = class extends U {
 
     // Multi-Block (z.B. geteilte Gruppen nebeneinander): entweder durch Leerzeile getrennt
     // oder als 3er-Gruppen (Fach / Raum / Lehrer) hintereinander.
+    const renderSubjectName = (label, preferred = "") => {
+      const shown = displaySubject(label, e.subject_aliases, preferred);
+      const parts = e.strike_cancelled_subject ? cancelledSubjectParts(shown) : null;
+      return parts ? d`${parts[1]}<s class="cancelledSubject">${parts[2]}</s>` : shown;
+    };
     const renderDetails = (val: string, explicit = null) => {
       const v = (val ?? "").toString().trim();
       if (!v) return d``;
       const detail = explicit ?? findCellDetails(v, cellDetails);
       if (detail) return d`<div class="cellWrap">
-        <div class="fach">${displaySubject(detail.subject, e.subject_aliases, e.show_subject_label ? detail.subject_label : "")}</div>
+        <div class="fach">${renderSubjectName(detail.subject, e.show_subject_label ? detail.subject_label : "")}</div>
         ${detail.teachers.map(value => d`<div class="lehrer">${value}</div>`)}
         ${detail.rooms.map(value => d`<div class="raum">${value}</div>`)}
         ${detail.notes.length ? d`<div class="notes">${detail.notes.map(line =>
@@ -1919,7 +1971,7 @@ const v = (D = class extends U {
           line && line !== p.raum && line !== p.lehrer);
         return d`
           <div class="cellWrap">
-            <div class="fach">${displaySubject(p.fach, e.subject_aliases)}</div>
+            <div class="fach">${renderSubjectName(p.fach)}</div>
             <div class="lehrer">${p.lehrer}</div>
             <div class="raum">${p.raum}</div>
 
@@ -1946,7 +1998,7 @@ const v = (D = class extends U {
       if (head && rest.length) {
         return d`
           <div class="cellWrap">
-            <div class="fach">${displaySubject(head, e.subject_aliases)}</div>
+            <div class="fach">${renderSubjectName(head)}</div>
             <div class="notes">
               ${rest.map((line) => {
                 const cls = noteClass(line);
@@ -1958,10 +2010,10 @@ const v = (D = class extends U {
         `;
       }
 
-      return d`<span class="cellText">${displaySubject(v, e.subject_aliases)}</span>`;
+      return d`<span class="cellText">${renderSubjectName(v)}</span>`;
     };
 
-    const renderOne = (part) => {
+    const renderOneContent = (part) => {
       const matches = subjectChanges.filter(change =>
         mergedCellTextKey(change.current) === mergedCellTextKey(part));
       if (matches.length !== 1) return renderDetails(part);
@@ -1970,6 +2022,11 @@ const v = (D = class extends U {
         <div class="subjectChangeOriginal"><div class="subjectChangeLabel">Bisher</div>${renderDetails(matches[0].original, originalDetail?.text === matches[0].original ? originalDetail : null)}</div>
         <div><div class="subjectChangeLabel">Jetzt</div>${renderDetails(part)}</div>
       </div>`;
+    };
+    const renderOne = (part) => {
+      const color = Object.keys(statusColors).length ? statusColors[lessonBlockStatus(part, subjectChanges)] : "";
+      const content = renderOneContent(part);
+      return color ? d`<div style=${`color:${color};`}>${content}</div>` : content;
     };
     const renderColoredBlock = (part) => {
       const style = cellOverride ? "" : subjectColorStyle(part, e.subject_colors);
@@ -2153,8 +2210,10 @@ const v = (D = class extends U {
             cellDetails: this.getDatedCellDetails(t, resolved ?? candidate, orig, dateForColumn(P), dated.entries) };
         }) : { covered: !1, span: 1 };
         if (merge.covered) return f;
+        const changes = (rowForDay ?? m)?.subject_changes?.[t.days[orig]] ?? [];
+        const statusAppearance = lessonCellAppearance(F, changes, I, t);
         const subjectStyle = /\n\s*\n/.test(F) ? "" : subjectColorStyle(F, t.subject_colors);
-        let Ct = `--sp-hl:${n};` + subjectStyle + Te(I, i);
+        let Ct = `--sp-hl:${n};` + subjectStyle + Te(statusAppearance.style, i);
         const se = !yt(F), mergedCurrent = (() => {
           if (!isToday || !focusIsToday || orig !== focusDayIndex || merge.span <= 1) return !1;
           const firstTime = (rowForDay?.cell_times ?? m.cell_times)?.[orig] ?? null;
@@ -2163,7 +2222,7 @@ const v = (D = class extends U {
           return !!start && !!end && this.isNowBetween(start, end);
         })(), cellCurrent = isToday && (w || mergedCurrent);
         const currentColor = pt && se && cellCurrent && t.highlight_current_text && l && s >= 0 && orig === s ? l : "";
-        return currentColor && (Ct += `color:${currentColor};`), d`<td class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event)} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span)}>${this.renderCell(F, t, !!I, currentColor, (rowForDay ?? m)?.subject_changes?.[t.days[orig]] ?? [], this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries))}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
+        return currentColor && (Ct += `color:${currentColor};`), d`<td class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event)} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
           title=${cardEditDialog(this) ? "Hinweis bearbeiten" : f}
           role=${cardEditDialog(this) ? "button" : f} tabindex=${cardEditDialog(this) ? "0" : f}
           @click=${event => this.handlePreviewNote(t, event, rowForDay ?? m, orig, dateForColumn(P), note)}
@@ -3540,8 +3599,9 @@ const ut = class ut extends U {
       .checked=${E(this._config[key], fallback)}
       @change=${(event) => this.onToggle(event, key)}></ha-switch></label>`;
   }
-  renderColorPicker(label, value, onChange, fallback = "#2196f3", defaultAlpha = 1) {
+  renderColorPicker(label, value, onChange, fallback = "#2196f3", defaultAlpha = 1, allowNoBackground = false) {
     const color = editorColor(value, fallback, defaultAlpha);
+    const pickAlpha = allowNoBackground && color.alpha === 0 ? defaultAlpha : color.alpha;
     const palette = [["#03a9f4", "Blau"], ["#009688", "Türkis"], ["#4caf50", "Grün"],
       ["#ffeb3b", "Gelb"], ["#ff9800", "Orange"], ["#f44336", "Rot"],
       ["#e91e63", "Pink"], ["#9c27b0", "Violett"], ["#ffffff", "Weiß"], ["#212121", "Dunkel"]];
@@ -3555,9 +3615,9 @@ const ut = class ut extends U {
         ${palette.map(([hex, name]) => d`<button type="button" class="swatch"
           style=${`--swatch:${hex}`} title=${name} aria-label=${`${label}: ${name}`}
           aria-pressed=${color.hex.toLowerCase() === hex}
-          @click=${() => change(hex, color.alpha)}></button>`)}
+          @click=${() => change(hex, pickAlpha)}></button>`)}
         <input type="color" class="customColor" aria-label=${`${label}: eigene Farbe`}
-          title="Eigene Farbe" .value=${color.hex} @input=${event => change(event.target.value, color.alpha)} />
+          title="Eigene Farbe" .value=${color.hex} @input=${event => change(event.target.value, pickAlpha)} />
       </div>
       <label class="opacityControl"><span>Transparenz</span>
         <input type="range" min="0" max="100" aria-label=${`${label}: Transparenz`}
@@ -3566,6 +3626,8 @@ const ut = class ut extends U {
         <output>${Math.round((1 - color.alpha) * 100)}%</output>
       </label>
       <div class="colorFooter"><span class="colorPreview" style=${`background:${value || fallback}`}></span>
+        ${allowNoBackground ? d`<button type="button" class="resetColor" aria-label=${`${label}: Kein Hintergrund`}
+          aria-pressed=${value === "transparent"} @click=${() => onChange("transparent")}>Kein Hintergrund</button>` : f}
         <button type="button" class="resetColor" @click=${() => onChange("")}>Zurücksetzen</button>
         <details class="colorAdvanced"><summary>Farbcode</summary>
           <input aria-label=${`${label}: Farbcode`} .value=${value ?? ""}
@@ -3578,6 +3640,26 @@ const ut = class ut extends U {
     return this.renderColorPicker(label, this._config[key], value => {
       this.setValue(key, value || Xt.getStubConfig()[key]);
     }, fallback, alpha);
+  }
+  renderLessonStatusColors() {
+    const picker = (label, key, fallback, alpha = 1, allowNoBackground = false) =>
+      this.renderColorPicker(label, this._config[key] ?? "", value => {
+        const next = { ...this._config };
+        const normalized = normalizeLessonColors({ [key]: value })[key];
+        if (normalized) next[key] = normalized;
+        else delete next[key];
+        this.emit(next);
+      }, fallback, alpha, allowNoBackground);
+    return d`<details class="subjectColors" data-lesson-status-colors>
+      <summary>Ausfall & Änderungen</summary>
+      <div class="hint">Gilt nur für diese Karte. Keine eigene Farbe bedeutet: Farben der Datenquelle verwenden. Bei Ausfall und Änderung in derselben Zelle hat der Ausfall beim Hintergrund Vorrang.</div>
+      ${this.renderToggle("strike_cancelled_subject", "Ausgefallenes Fach durchstreichen")}
+      <div class="stack">
+        ${Object.values(lessonColorFields).map(field => d`
+          ${picker(`${field.label}: Hintergrund`, field.background, field.bg, field.alpha, true)}
+          ${picker(`${field.label}: Text`, field.color, field.fg)}`)}
+      </div>
+    </details>`;
   }
   updateSubjectColor(index, patch) {
     const rules = [...this._config.subject_colors];
@@ -4084,6 +4166,7 @@ placeholder="sensor.stundenplan"
       "colors",
       d`
             ${this.renderSubjectColors()}
+            ${this.renderLessonStatusColors()}
             <div class="stack">
               ${this.renderConfigColor("Heute-Spalte", "highlight_today_color", "#0096ff", 0.12)}
               ${this.renderConfigColor("Aktuelle Stunde / Pause", "highlight_current_color", "#4caf50", 0.18)}
@@ -4632,14 +4715,14 @@ $([
 ], ht.prototype, "_open", 2);
 customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Xt);
 customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", ht);
-window.__STUNDENPLAN_CARD_VERSION = "v3.12.1";
+window.__STUNDENPLAN_CARD_VERSION = "v3.13.0";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.12.1 (marker: STUNDENPLAN_CARD_v3.12.1)",
+  description: "Stundenplan Card v3.13.0 (marker: STUNDENPLAN_CARD_v3.13.0)",
   preview: !0
 });
 export {

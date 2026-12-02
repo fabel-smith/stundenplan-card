@@ -30,6 +30,10 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
+> **Neu ab v3.13.0:** Unter **Farben → Ausfall & Änderungen** lassen sich
+> Hintergrund und Textfarbe getrennt einstellen, Statushintergründe entfernen
+> und ausgefallene Fächer durchstreichen. [Details und Update](RELEASE_NOTES_3.13.0.md).
+
 > **Neu ab v3.12.1:** Lange Texte bleiben auch in schmalen Stundenplanzellen lesbar.
 > Der Karteneditor erklärt bei der bisherigen Schulmanager-Anbindung, wie du
 > Kursbezeichnungen verfügbar machst. [Details und Update](RELEASE_NOTES_3.12.1.md).
