@@ -3,6 +3,31 @@
   "version": "3.13.0",
   "license": "MIT",
   "private": true,
+  "displayName": "Stundenplan Card (Home Assistant)",
+  "description": "Flexible Home-Assistant-Stundenplan-Karte mit visuellem Editor, A/B-Wochen, Wochen-/Rolling-Ansicht, eigenen Farben und Sensor-Support.",
+  "keywords": [
+    "home-assistant",
+    "lovelace",
+    "custom-card",
+    "hacs",
+    "stundenplan24",
+    "schulmanager",
+    "timetable",
+    "schedule",
+    "schule"
+  ],
+  "funding": {
+    "type": "buy_me_a_coffee",
+    "url": "https://buymeacoffee.com/fabelsmith"
+  },
+  "homepage": "https://github.com/fabel-smith/stundenplan-card",
+  "bugs": {
+    "url": "https://github.com/fabel-smith/stundenplan-card/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fabel-smith/stundenplan-card.git"
+  },
   "type": "module",
   "scripts": {
     "build": "vite build",
