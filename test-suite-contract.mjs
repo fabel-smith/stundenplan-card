@@ -71,7 +71,7 @@ assert(code.includes('Stundenplan Suite (Integration)'));
 assert(code.includes('attributes?.week_offset_entity || je(sid)'));
 assert(code.includes('equal_column_widths: !1'));
 assert(code.includes('table.equalColumns'));
-assert(code.includes('class=${t.equal_column_widths ? "equalColumns" : ""}'));
+assert(code.includes('class=${family ? "familyTable" : t.equal_column_widths ? "equalColumns" : ""}'));
 console.log('Card contract: 21 assertions passed (actual source methods).');
 
 const rolling = method('getRollingVisibleSlots', 'async handleCardAction');

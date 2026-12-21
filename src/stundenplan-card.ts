@@ -5,6 +5,7 @@ import { normalizeSubjectColors, subjectColorStyle } from "./subject-colors.js";
 import { parseTimeRange, timeLabelParts } from "./time-label.js";
 import { suiteFilterInfo, timetableSourceAttributes } from "./suite-filters.js";
 import { TimetableView, weekendOffset, weekKey, rowKey } from "./timetable-view.js";
+import { FamilyView, familyGrid, familyMembers } from "./family-view.js";
 import { normalizeCellDetails, findCellDetails } from "./cell-details.js";
 import cardBrandIcon from "./assets/icon-editor.png?inline";
 import { displaySubject, normalizeSubjectAliases } from "./subject-aliases.js";
@@ -867,7 +868,7 @@ const v = (D = class extends U {
   syncCalendar() {
     this.syncTimetable();
     this._calendar ??= new CalendarSource(() => this.requestUpdate());
-    if (this.isConnected) void this._calendar.update(this.hass, this.config?.calendar_entity ?? "");
+    if (this.isConnected) void this._calendar.update(this.hass, this.config?.source_type === "family" ? "" : this.config?.calendar_entity ?? "");
     this._holidays ??= new HolidaySource(() => this.requestUpdate());
     if (this.isConnected && this.config) void this._holidays.update(this.hass,
       this.config.holiday_calendar_entity ?? "", this.getHolidayDates(this.config), this.config.holiday_extra_titles);
@@ -886,7 +887,7 @@ const v = (D = class extends U {
   }
   getHolidayDates(config) {
     const type = config.source_type ?? "manual";
-    const hasPager = !!config.week_offset_entity && (type === "entity" || (type === "sensor" && config.week_mode !== "off"));
+    const hasPager = type === "family" || (!!config.week_offset_entity && (type === "entity" || (type === "sensor" && config.week_mode !== "off")));
     const rolling = (this._uiViewMode ?? config.view_mode) === "rolling" && (!hasPager || (this.getWeekOffsetValue(config) ?? 0) === 0);
     const dates = this.getColumnDates(config, rolling ? this.getRollingVisibleSlots(config, config.days_ahead ?? 0).map(slot => slot.date) : null);
     return this._uiPopupOpen ? [...dates, ...this.getColumnDates(config)] : dates;
@@ -910,11 +911,16 @@ const v = (D = class extends U {
   }
   syncTimetable() {
     if (!this.config || !this.isConnected) return;
-    if (!this.hasTimetableView(this.config)) {
-      if (this._timetable) { this._timetable.reset(); this._timetable = null; }
-      return;
+    const family = this.config.source_type === "family";
+    if (!family && this._family) {
+      this._family.reset();
+      this._family = null;
+      this._familyOffset = 0;
     }
-    this._timetable ??= new TimetableView(() => { this.recomputeRows(); this.requestUpdate(); });
+    if (family || !this.hasTimetableView(this.config)) {
+      if (this._timetable) { this._timetable.reset(); this._timetable = null; }
+      if (!family) return;
+    }
     let dates = this.getHolidayDates(this.config);
     if ((this._uiViewMode ?? this.config.view_mode) === "rolling" && !(this.getWeekOffsetValue(this.config) ?? 0)) {
       // Keep the request stable when the last lesson advances the visible day.
@@ -923,7 +929,18 @@ const v = (D = class extends U {
         const date = new Date(monday); date.setDate(date.getDate() + index); return date;
       });
     }
-    void this._timetable.update(this.hass, this.timetableEntity(this.config), dates);
+    if (family) {
+      this._family ??= new FamilyView(() => this.requestUpdate());
+      this._family.update(this.hass, this.config.family_members, dates);
+    } else {
+      this._timetable ??= new TimetableView(() => { this.recomputeRows(); this.requestUpdate(); });
+      void this._timetable.update(this.hass, this.timetableEntity(this.config), dates);
+    }
+  }
+  familyTable(config, dates) {
+    // Suite arrays are always in weekday order, even if the user hides or reorders days.
+    const source = { days:["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], source_time_key:"time" };
+    return familyGrid(config.family_members, dates, this._family?.views, rows => this.buildRowsFromArray(source, rows));
   }
   timetableRows(config) {
     const data = this._timetable?.data;
@@ -1062,6 +1079,10 @@ const v = (D = class extends U {
       const n = (i ?? "").toString().trim();
       n && e.add(n);
     };
+    if (t.source_type === "family") {
+      t.family_members.forEach(member => s(member.entity));
+      return Array.from(e);
+    }
     return s(t.dated_entries_entity), s(t.week_offset_entity), s(t.source_entity), s(t.source_entity_integration), s(t.source_entity_legacy), s(t.source_entity_a), s(t.source_entity_b), s(t.week_map_entity), Array.from(e);
   }
   getEntitySig(t) {
@@ -1080,12 +1101,18 @@ const v = (D = class extends U {
     t !== this._lastWatchSig && (this._lastWatchSig = t, this.recomputeRows());
   }
   getWeekOffsetValue(t) {
+    if (t.source_type === "family") return this._familyOffset ?? 0;
     const e = (t.week_offset_entity ?? "").trim();
     if (!e || !this.hass?.states?.[e]) return null;
     const s = this.hass.states[e], i = (t.week_offset_attribute ?? "").trim(), n = i ? s.attributes?.[i] : s.state, o = Number(n);
     return Number.isFinite(o) ? o : null;
   }
   async setWeekOffset(t, e) {
+    if (t.source_type === "family") {
+      this._familyOffset = Math.max(-1, Math.min(1, e));
+      this.requestUpdate();
+      return;
+    }
     const s = (t.week_offset_entity ?? "").trim();
     if (!s) return;
     const i = this.hass?.states?.[s], n = i?.attributes?.min, o = i?.attributes?.max, l = Number.isFinite(Number(n)) ? Number(n) : -52, a = Number.isFinite(Number(o)) ? Number(o) : 52;
@@ -1101,6 +1128,7 @@ const v = (D = class extends U {
     }, 3e4);
   }
   disconnectedCallback() {
+    this._family?.reset();
     this._timetable?.reset();
     this._calendar?.reset();
     this._holidays?.reset();
@@ -1212,7 +1240,7 @@ const v = (D = class extends U {
   normalizeConfig(t) {
     const e = D.getStubConfig(), s = Array.isArray(t.days) && t.days.length ? t.days.map((h) => (h ?? "").toString()) : ["Mo", "Di", "Mi", "Do", "Fr"], n = normalizeRowsForDays(t.rows, s), nB = normalizeRowsForDays(t.rows_b, s), vmRaw = ((t.view_mode ?? "week") + "").toString().trim(), vm = vmRaw === "rolling" ? "rolling" : "week", displayModeRaw = ((t.display_mode ?? "default") + "").toString().trim(), displayMode = displayModeRaw === "compact" ? "compact" : "default", da = Number(t.days_ahead), daysAhead = Number.isFinite(da) ? Math.max(0, Math.min(6, Math.floor(da))) : 0, rollingSwitchRaw = ((t.rolling_switch_mode ?? e.rolling_switch_mode ?? "midnight") + "").toString().trim(), rollingSwitchMode = rollingSwitchRaw === "after_last_lesson" || rollingSwitchRaw === "fixed_time" ? rollingSwitchRaw : "midnight", rollingSwitchTime = ((t.rolling_switch_time ?? e.rolling_switch_time ?? "") + "").toString().trim(), o = ((t.week_mode ?? e.week_mode) + "").toString().trim(), l = o === "kw_parity" || o === "week_map" || o === "off" ? o : "off", f = (() => {
       const raw = ((t.source_type ?? "") + "").toString().trim();
-      if (raw === "manual" || raw === "entity" || raw === "json" || raw === "sensor") return raw;
+      if (raw === "manual" || raw === "entity" || raw === "json" || raw === "sensor" || raw === "family") return raw;
       const a_guess = ((t.source_entity ?? e.source_entity) + "").toString().trim();
       if (a_guess) {
         const attr = ((t.source_attribute ?? "") + "").toString().trim();
@@ -1284,6 +1312,7 @@ const v = (D = class extends U {
       ? "time"
       : ((t.source_time_key ?? e.source_time_key ?? "Stunde") + "").toString(),
       source_type: f,
+      ...(f === "family" || Array.isArray(t.family_members) ? { family_members: familyMembers(t.family_members) } : {}),
       json_url: (t.json_url ?? "").toString(),
       week_offset_entity: _,
       week_offset_attribute: (t.week_offset_attribute ?? "").toString(),
@@ -1474,7 +1503,7 @@ const v = (D = class extends U {
     return e.join(";");
   }
   getDatedCellDetails(config, row, day, date, entries) {
-    const details = row?.cell_details?.[config.days[day]] ?? [];
+    const details = row?.cell_details?.[config.source_type === "family" ? day : config.days[day]] ?? [];
     if (!entries?.length) return details;
     return details.map(detail => {
       const text = applyDatedEntries(detail.text, row, day, date, entries).text;
@@ -1512,6 +1541,17 @@ const v = (D = class extends U {
     return s;
   }
   getLastLessonEnd(config = this.config, date = new Date()) {
+    if (config?.source_type === "family") {
+      const {rows, columns} = this.familyTable(config, [date]);
+      if (columns.some(col => !col.loaded)) return "";
+      let end = "";
+      for (const row of rows) {
+        if (ct(row) || !row.cells.some(cell => !yt(this.filterCellText(cell, config)))) continue;
+        if (!/^\d\d:\d\d$/.test(row.end)) return "";
+        if (row.end > end) end = row.end;
+      }
+      return end;
+    }
     if (this.hasTimetableView(config)) {
       const data = this._timetable?.data, day = this.findConfiguredDayIndexForDate(date, config.days);
       if (day < 0 || !data?.loaded_days.includes(dateKey(date))) return "";
@@ -1641,14 +1681,14 @@ const v = (D = class extends U {
         note, sourceText: row?.cells?.[dayIndex] ?? "" } }));
   }
   updatePreviewTooltip(t, event) {
-    if (!cardEditDialog(this)) return;
+    if (t.source_type === "family" || !cardEditDialog(this)) return;
     const detail = { config: this.config, text: t.source_type === "manual" ? "Fach bearbeiten" : "Termin oder Hinweis hinzufügen" };
     // Ask the editor on hover: opening an accordion does not rerender the preview.
     this.dispatchEvent(new CustomEvent("stundenplan-preview-tooltip", { bubbles: true, composed: true, detail }));
     event.currentTarget.title = detail.text;
   }
   handlePreviewCell(t, event, rowIndex, dayIndex, date, span = 1) {
-    if (!cardEditDialog(this)) return;
+    if (t.source_type === "family" || !cardEditDialog(this)) return;
     event.stopPropagation();
     // A merged cell still represents multiple editable source rows.
     let tr = event.currentTarget.parentElement;
@@ -1688,6 +1728,7 @@ const v = (D = class extends U {
   }
   // Prefer meta.days from source_entity for header dates (YYYYMMDD)
   getHeaderDaysFromEntity(t) {
+    if (t.source_type === "family") return null;
     const e = (
       (t.source_type ?? "manual") === "entity"
         ? ((t.source_entity_integration || t.source_entity) ?? "")
@@ -1750,6 +1791,7 @@ const v = (D = class extends U {
     return null;
   }
   getRowsResolved(t) {
+    if (t.source_type === "family") return [];
     if (this.hasTimetableView(t)) return this.timetableRows(t);
     const e = t.source_type ?? "manual";
     const effEntity = (
@@ -1810,7 +1852,7 @@ const v = (D = class extends U {
       return;
     }
     const t = this.config, e = t.source_type ?? "manual", s = this.getRowsResolved(t);
-    if (this._rowsCache = s, e === "manual") {
+    if (this._rowsCache = s, e === "manual" || e === "family") {
       this._noData = !1, this._noDataMsg = "";
       return;
     }
@@ -2033,7 +2075,17 @@ const v = (D = class extends U {
       return style ? d`<div class="subjectColorBlock" style=${style + (currentColor ? `color:${currentColor};` : "")}>${renderOne(part)}</div>` : renderOne(part);
     };
     if (partsByBlank.length > 1) {
-      return d`<div class="cellMulti">${partsByBlank.map(renderColoredBlock)}</div>`;
+      const list = d`<div class="cellMulti">${partsByBlank.map(renderColoredBlock)}</div>`;
+      if (e.source_type !== "family" || e.display_mode !== "compact" || partsByBlank.length < 3) return list;
+      // Some plans include the entire year group's parallel courses in every period.
+      const cancelled = partsByBlank.filter(part => /^Entfällt:/iu.test(part) ||
+        (/^---\s/.test(part) && /fällt aus/iu.test(part))).length;
+      const total = partsByBlank.length;
+      return d`<details class="familyCourses" @click=${event => event.stopPropagation()}>
+        <summary>${total} ${cancelled === total ? "Ausfälle" : "Einträge"}${cancelled && cancelled < total
+          ? d`<small>${cancelled} ${cancelled === 1 ? "Ausfall" : "Ausfälle"}</small>` : f}</summary>
+        ${list}
+      </details>`;
     }
     if (findCellDetails(filtered, cellDetails)) return renderOne(filtered);
     // Explicit source metadata takes precedence over the legacy line-count heuristic.
@@ -2079,32 +2131,38 @@ const v = (D = class extends U {
   }
 
   renderCardLayout(t, vmOverride = null, popup = !1) {
-    const e = this._rowsCache, u = this.getHeaderDaysFromEntity(t), s = this.getTodayIndex(t.days ?? [], u), vm = ((vmOverride ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), da = Number(t.days_ahead), daysAhead = Number.isFinite(da) ? Math.max(0, Math.min(6, Math.floor(da))) : 0, i = "1px solid var(--stundenplan-divider-color, var(--divider-color))", n = Lt(t.highlight_today_color ?? "", 0.12), o = Lt(t.highlight_current_color ?? "", 0.18), l = (t.highlight_current_text_color ?? "").toString().trim(), a = (t.highlight_current_time_text_color ?? "").toString().trim(), c = t.week_mode !== "off", _ = c ? this.getActiveWeek(t) : null, h = this.getWeekOffsetValue(t), sourceType = (t.source_type ?? "manual").toString(), showTimeColumn = t.show_time_column !== !1,
-        p = !popup && (t.week_offset_entity ?? "").trim().length > 0,
-        hasPager = p && (sourceType === "entity" || (sourceType === "sensor" && (t.week_mode ?? "off") !== "off")), showPager = hasPager && t.show_week_navigation !== !1, g = u && u.length >= (t.days?.length ?? 0) ? u : null, upd = this.getHeaderUpdatedFromEntity(t), O = this.getBaseDate(t), B = this.mondayOfWeek(O), tapAction = this.normalizeTapAction(t.tap_action), displayMode = popup ? "default" : (t.display_mode ?? "default"), cardClass = `${displayMode === "compact" ? "compact" : ""}${!popup && tapAction.action !== "none" ? " tappable" : ""}${popup ? " popupCard" : ""}${t.header_table_gap != null ? " customHeaderGap" : ""}`, showTitle = t.show_title !== !1 && ((t.title ?? "").toString().trim().length > 0), titleStyle = this.getTitleStyle(t), showHeaderRow = showTitle || c || showPager,
+    const family = t.source_type === "family";
+    const u = this.getHeaderDaysFromEntity(t), s = this.getTodayIndex(t.days ?? [], u), vm = ((vmOverride ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), da = Number(t.days_ahead), daysAhead = Number.isFinite(da) ? Math.max(0, Math.min(6, Math.floor(da))) : 0, i = "1px solid var(--stundenplan-divider-color, var(--divider-color))", n = Lt(t.highlight_today_color ?? "", 0.12), o = Lt(t.highlight_current_color ?? "", 0.18), l = (t.highlight_current_text_color ?? "").toString().trim(), a = (t.highlight_current_time_text_color ?? "").toString().trim(), c = !family && t.week_mode !== "off", _ = c ? this.getActiveWeek(t) : null, h = this.getWeekOffsetValue(t), sourceType = (t.source_type ?? "manual").toString(), showTimeColumn = t.show_time_column !== !1,
+        p = !popup && (family || (t.week_offset_entity ?? "").trim().length > 0),
+        hasPager = p && (family || sourceType === "entity" || (sourceType === "sensor" && (t.week_mode ?? "off") !== "off")), showPager = hasPager && t.show_week_navigation !== !1, g = u && u.length >= (t.days?.length ?? 0) ? u : null, upd = family ? null : this.getHeaderUpdatedFromEntity(t), O = this.getBaseDate(t), B = this.mondayOfWeek(O), tapAction = this.normalizeTapAction(t.tap_action), displayMode = popup ? "default" : (t.display_mode ?? "default"), cardClass = `${displayMode === "compact" ? "compact" : ""}${!popup && tapAction.action !== "none" ? " tappable" : ""}${popup ? " popupCard" : ""}${t.header_table_gap != null ? " customHeaderGap" : ""}`, showTitle = t.show_title !== !1 && ((t.title ?? "").toString().trim().length > 0), titleStyle = this.getTitleStyle(t), showHeaderRow = showTitle || c || showPager,
         rollingActive = vm === "rolling" && (popup || !hasPager || (h ?? 0) === 0),
         rollingSlots = rollingActive ? this.getRollingVisibleSlots(t, daysAhead) : [],
         idxs = rollingSlots.length ? rollingSlots.map((y) => y.orig) : Array.from({ length: t.days?.length ?? 0 }, (y, m) => m),
         daysVis = idxs.map((y) => t.days[y]),
         rollingDates = rollingSlots.length ? rollingSlots.map((y) => y.date) : null,
-        dated = this.collectDatedEntries(t),
+        dated = family ? {entries:[], warnings:[]} : this.collectDatedEntries(t),
         columnDates = this.getColumnDates(t, rollingDates),
-        dateForColumn = (visibleIndex) => columnDates[visibleIndex] ?? null,
+        grid = family ? this.familyTable(t, columnDates) : null,
+        e = grid?.rows ?? this._rowsCache,
+        span = family ? t.family_members.length : 1,
+        slots = grid ? grid.columns.map((_, index) => index) : idxs,
+        slotDates = grid ? grid.columns.map(col => col.date) : columnDates,
+        dateForColumn = (visibleIndex) => slotDates[visibleIndex] ?? null,
         holidays = t.holiday_calendar_entity ? this._holidays?.entries ?? [] : [],
         columnHolidays = columnDates.map(date => holidaysOnDate(holidays, date)),
         visibleHolidays = [...new Set(columnHolidays.flat())],
         focusVisibleIndex = rollingSlots.length ? 0 : Math.max(0, idxs.indexOf(s)),
-        focusDayIndex = idxs[focusVisibleIndex] ?? 0,
+        focusDayIndex = grid ? focusVisibleIndex * span : idxs[focusVisibleIndex] ?? 0,
         focusDate = columnDates?.[focusVisibleIndex] ?? null,
         focusIsToday = focusDate instanceof Date ? this.fmtYMD(focusDate) === this.fmtYMD(new Date()) : focusDayIndex === s,
-        visibleRows = t.trim_empty_rows || t.hidden_subjects?.length ? trimTrailingEmptyRows(e, idxs, (row, rowIndex, dayIndex, visibleIndex) => {
-          const resolved = this.getManualRowForDate(t, row, rowIndex, columnDates?.[visibleIndex]);
+        visibleRows = t.trim_empty_rows || t.hidden_subjects?.length ? trimTrailingEmptyRows(e, slots, (row, rowIndex, dayIndex, visibleIndex) => {
+          const resolved = this.getManualRowForDate(t, row, rowIndex, slotDates?.[visibleIndex]);
           const cell = this.getDatedCell(t, resolved ?? row, dayIndex, dateForColumn(visibleIndex), dated.entries);
           return cell.text + cell.notes.map(note => note.text).join(" ");
         }) : e,
         represented = new Set(),
         upcoming = (() => {
-          if (!t.show_upcoming_notes) return [];
+          if (family || !t.show_upcoming_notes) return [];
           if (!this._noData) visibleRows.forEach((row, rowIndex) => {
             if (ct(row)) return;
             idxs.forEach((dayIndex, visibleIndex) => {
@@ -2133,9 +2191,9 @@ const v = (D = class extends U {
 
             ${showPager ? d`
                   <div class="offsetInline">
-                    <button class="btnMini" @click=${(y) => { y.stopPropagation(), h != null && this.setWeekOffset(t, h - 1); }}>&lt;</button>
+                    <button class="btnMini" ?disabled=${family && h <= -1} @click=${(y) => { y.stopPropagation(), h != null && this.setWeekOffset(t, h - 1); }}>&lt;</button>
                     <div class="offsetVal">${h ?? "?"}</div>
-                    <button class="btnMini" @click=${(y) => { y.stopPropagation(), h != null && this.setWeekOffset(t, h + 1); }}>&gt;</button>
+                    <button class="btnMini" ?disabled=${family && h >= 1} @click=${(y) => { y.stopPropagation(), h != null && this.setWeekOffset(t, h + 1); }}>&gt;</button>
                   </div>
                 ` : d``}
           </div>
@@ -2145,10 +2203,10 @@ const v = (D = class extends U {
           ${visibleHolidays.length ? d`<div class="holidayBanner" role="note" aria-label="Ferien im angezeigten Zeitraum">
             ${visibleHolidays.map(holiday => d`<div><strong>${holiday.title}</strong><span>${holidayPeriod(holiday)}</span></div>`)}
           </div>` : f}
-          <table class=${t.equal_column_widths ? "equalColumns" : ""}>
+          <table class=${family ? "familyTable" : t.equal_column_widths ? "equalColumns" : ""} style=${family ? `--family-width:${slots.length * 74 + (showTimeColumn ? 96 : 0)}px` : f}>
             <thead>
               <tr>
-                ${showTimeColumn ? d`<th class="time">Stunde</th>` : d``}
+                ${showTimeColumn ? d`<th class="time" rowspan=${family ? 2 : 1}>Stunde</th>` : d``}
                 ${daysVis.map((y, m) => { const orig = idxs[m];
       const W = t.highlight_today && columnDates[m] && this.fmtYMD(columnDates[m]) === this.fmtYMD(new Date()) ? "today" : "";
       let b = "";
@@ -2164,7 +2222,7 @@ const v = (D = class extends U {
         }
       }
       return d`
-                    <th class=${W} style=${`--sp-hl:${n};`}>
+                    <th colspan=${span} scope=${family ? "colgroup" : "col"} class=${W} style=${`--sp-hl:${n};`}>
                       <div>${y}</div>
                       ${t.show_header_date !== !1 ? d`<div class="thDate">${b}</div>` : d``}
                       ${columnHolidays[m]?.length ? d`<div class="holidayDay" title=${columnHolidays[m].map(holiday => holiday.title).join(", ")}>Ferien</div>` : f}
@@ -2173,21 +2231,27 @@ const v = (D = class extends U {
                   `;
     })}
               </tr>
+              ${grid ? d`<tr class="childNames">
+                ${grid.columns.map((child, index) => d`<th scope="col" ?data-day-start=${index > 0 && index % span === 0}
+                  class=${t.highlight_today && dateKey(child.date) === dateKey(new Date()) ? "today" : ""} style=${`--sp-hl:${n};`}>
+                  ${child.label}${child.loaded ? f : d`<small>Kein Plan</small>`}
+                </th>`)}
+              </tr>` : f}
             </thead>
 
             <tbody>
-              ${this._noData ? d`<tr class="nodata"><td class="nodataCell" colspan=${daysVis.length + (showTimeColumn ? 1 : 0)}>${this._noDataMsg}</td></tr>` : t.hidden_subjects?.length && e.length && !visibleRows.length ? d`<tr class="nodata"><td class="nodataCell" colspan=${daysVis.length + (showTimeColumn ? 1 : 0)}>Keine Einträge nach Filterung.</td></tr>` : visibleRows.map((y, rowIndex) => {
+              ${grid && !visibleRows.length ? d`<tr class="nodata"><td class="nodataCell" colspan=${slots.length + (showTimeColumn ? 1 : 0)}>${grid.columns.every(col => col.loaded) ? "Kein sichtbarer Unterricht im angezeigten Zeitraum." : "Kein gemeinsamer Plan verfügbar."}</td></tr>` : this._noData ? d`<tr class="nodata"><td class="nodataCell" colspan=${slots.length + (showTimeColumn ? 1 : 0)}>${this._noDataMsg}</td></tr>` : t.hidden_subjects?.length && e.length && !visibleRows.length ? d`<tr class="nodata"><td class="nodataCell" colspan=${slots.length + (showTimeColumn ? 1 : 0)}>Keine Einträge nach Filterung.</td></tr>` : visibleRows.map((y, rowIndex) => {
       if (ct(y)) {
         const z = mt(y.time), P = !!z.start && !!z.end && this.isNowBetween(z.start, z.end), F = !!t.highlight_breaks && P;
         let I = `--sp-hl:${o};`, G = "";
         return F && (I += "box-shadow: inset 0 0 0 9999px var(--sp-hl);", G += `--sp-hl:${o}; box-shadow: inset 0 0 0 9999px var(--sp-hl);`), F && t.highlight_current_time_text && a && (I += `color:${a};`), d`
                     <tr class="break">
                       ${showTimeColumn ? d`<td class="time" style=${I}>${Object.values(timeLabelParts(y.time)).filter(Boolean).join(" ")}</td>` : d``}
-                      <td colspan=${daysVis.length} style=${G} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, -1, focusDate)}>${y.label ?? ""}</td>
+                      <td colspan=${slots.length} style=${G} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, -1, focusDate)}>${y.label ?? ""}</td>
                     </tr>
                   `;
       }
-      const m = y, W = m.cells ?? [], b = m.cell_styles ?? [], focusedRow = this.getManualRowForDate(t, m, rowIndex, focusDate), cellTime = (focusedRow?.cell_times ?? m.cell_times)?.[focusDayIndex] ?? null, displayTime = cellTime?.time || focusedRow?.time || m.time, displayStart = cellTime?.start || focusedRow?.start || m.start, displayEnd = cellTime?.end || focusedRow?.end || m.end, w = focusIsToday && !!displayStart && !!displayEnd && this.isNowBetween(displayStart, displayEnd), x = s >= 0 ? W[s] ?? "" : "", te = dated.entries.length ? this.getDatedCell(t, focusedRow ?? m, focusDayIndex, dateForColumn(focusVisibleIndex), dated.entries).text : s >= 0 ? this.filterCellText(x, t) : "", ee = s >= 0 ? yt(te) : !1, pt = !(!!t.free_only_column_highlight && ee), __rng = mt(displayTime),
+      const m = y, W = m.cells ?? [], b = m.cell_styles ?? [], focusedRow = this.getManualRowForDate(t, m, rowIndex, focusDate), cellTime = (focusedRow?.cell_times ?? m.cell_times)?.[focusDayIndex] ?? null, displayTime = cellTime?.time || focusedRow?.time || m.time, displayStart = cellTime?.start || focusedRow?.start || m.start, displayEnd = cellTime?.end || focusedRow?.end || m.end, w = focusIsToday && !!displayStart && !!displayEnd && this.isNowBetween(displayStart, displayEnd), x = s >= 0 ? W[s] ?? "" : "", te = dated.entries.length ? this.getDatedCell(t, focusedRow ?? m, focusDayIndex, dateForColumn(focusVisibleIndex), dated.entries).text : s >= 0 ? this.filterCellText(x, t) : "", ee = family ? W.slice(focusDayIndex, focusDayIndex + span).every(cell => yt(this.filterCellText(cell, t))) : s >= 0 ? yt(te) : !1, pt = !(!!t.free_only_column_highlight && ee), __rng = mt(displayTime),
       timeParts = timeLabelParts(displayTime, displayStart, displayEnd), Et = timeParts.range;
       let gt = `--sp-hl:${o};`;
       return pt && t.highlight_current && w && (gt += "box-shadow: inset 0 0 0 9999px var(--sp-hl);"), pt && w && t.highlight_current_time_text && a && (gt += `color:${a};`), d`
@@ -2199,30 +2263,30 @@ const v = (D = class extends U {
                       </div>
                     </td>` : d``}
 
-                    ${daysVis.map((z, P) => { const orig = idxs[P], rowForDay = this.getManualRowForDate(t, m, rowIndex, columnDates?.[P]), rowCells = rowForDay?.cells ?? W, rowStyles = rowForDay?.cell_styles ?? b;
+                    ${slots.map((orig, P) => { const rowForDay = this.getManualRowForDate(t, m, rowIndex, slotDates?.[P]), rowCells = rowForDay?.cells ?? W, rowStyles = rowForDay?.cell_styles ?? b;
         // Rolling can contain the same weekday twice; only the actual date is today.
-        const isToday = columnDates[P] && this.fmtYMD(columnDates[P]) === this.fmtYMD(new Date());
+        const isToday = slotDates[P] && this.fmtYMD(slotDates[P]) === this.fmtYMD(new Date());
         const datedCell = this.getDatedCell(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), F = datedCell.text, I = rowStyles[orig] ?? null, G = t.highlight_today && isToday ? "today" : "", merge = t.merge_double_lessons ? mergedCellInfo(visibleRows, rowIndex, (candidate, candidateIndex) => {
-          const resolved = this.getManualRowForDate(t, candidate, candidateIndex, columnDates?.[P]);
+          const resolved = this.getManualRowForDate(t, candidate, candidateIndex, slotDates?.[P]);
           const cell = this.getDatedCell(t, resolved ?? candidate, orig, dateForColumn(P), dated.entries);
           return { text: cell.text, notes: cell.notes, style: (resolved?.cell_styles ?? candidate?.cell_styles ?? [])[orig] ?? null,
-            subjectChanges: (resolved ?? candidate)?.subject_changes?.[t.days[orig]] ?? [],
+            subjectChanges: (resolved ?? candidate)?.subject_changes?.[family ? orig : t.days[orig]] ?? [],
             cellDetails: this.getDatedCellDetails(t, resolved ?? candidate, orig, dateForColumn(P), dated.entries) };
         }) : { covered: !1, span: 1 };
         if (merge.covered) return f;
-        const changes = (rowForDay ?? m)?.subject_changes?.[t.days[orig]] ?? [];
+        const changes = (rowForDay ?? m)?.subject_changes?.[family ? orig : t.days[orig]] ?? [];
         const statusAppearance = lessonCellAppearance(F, changes, I, t);
         const subjectStyle = /\n\s*\n/.test(F) ? "" : subjectColorStyle(F, t.subject_colors);
         let Ct = `--sp-hl:${n};` + subjectStyle + Te(statusAppearance.style, i);
         const se = !yt(F), mergedCurrent = (() => {
-          if (!isToday || !focusIsToday || orig !== focusDayIndex || merge.span <= 1) return !1;
+          if (!isToday || !focusIsToday || (!family && orig !== focusDayIndex) || merge.span <= 1) return !1;
           const firstTime = (rowForDay?.cell_times ?? m.cell_times)?.[orig] ?? null;
-          const lastIndex = rowIndex + merge.span - 1, lastBase = visibleRows[lastIndex], lastRow = this.getManualRowForDate(t, lastBase, lastIndex, columnDates?.[P]), lastTime = (lastRow?.cell_times ?? lastBase?.cell_times)?.[orig] ?? null;
+          const lastIndex = rowIndex + merge.span - 1, lastBase = visibleRows[lastIndex], lastRow = this.getManualRowForDate(t, lastBase, lastIndex, slotDates?.[P]), lastTime = (lastRow?.cell_times ?? lastBase?.cell_times)?.[orig] ?? null;
           const start = firstTime?.start || rowForDay?.start || m.start, end = lastTime?.end || lastRow?.end || lastBase?.end;
           return !!start && !!end && this.isNowBetween(start, end);
         })(), cellCurrent = isToday && (w || mergedCurrent);
-        const currentColor = pt && se && cellCurrent && t.highlight_current_text && l && s >= 0 && orig === s ? l : "";
-        return currentColor && (Ct += `color:${currentColor};`), d`<td class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event)} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
+        const currentColor = pt && se && cellCurrent && t.highlight_current_text && l && (family || (s >= 0 && orig === s)) ? l : "";
+        return currentColor && (Ct += `color:${currentColor};`), d`<td ?data-day-start=${family && P > 0 && P % span === 0} class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event)} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
           title=${cardEditDialog(this) ? "Hinweis bearbeiten" : f}
           role=${cardEditDialog(this) ? "button" : f} tabindex=${cardEditDialog(this) ? "0" : f}
           @click=${event => this.handlePreviewNote(t, event, rowForDay ?? m, orig, dateForColumn(P), note)}
@@ -2240,6 +2304,7 @@ const v = (D = class extends U {
               @click=${event => this.handlePreviewNote(t, event, { time: note.periods[0] }, 0, new Date(`${note.date}T12:00:00`), note)}
               @keydown=${event => { if (cardEditDialog(this) && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); this.handlePreviewNote(t, event, { time: note.periods[0] }, 0, new Date(`${note.date}T12:00:00`), note); } }}><strong>${note.text}</strong><br>${entrySummary(note).detail}</div>`)}
           </div>` : f}
+          ${grid?.warnings.map(warning => d`<div class="datedWarning" role="status">${warning}</div>`)}
           ${dated.warnings.map(warning => d`<div class="datedWarning" role="status">${warning}</div>`)}
           ${this.viewWarning(t, columnDates) ? d`<div class="datedWarning" role="status">${this.viewWarning(t, columnDates)}</div>` : f}
           ${t.holiday_calendar_entity ? (this._holidays?.displayWarnings(true) ?? []).map(warning => d`<div class="datedWarning" role="status">${warning}</div>`) : f}
@@ -2371,6 +2436,25 @@ const v = (D = class extends U {
       min-width: 100%;
       border-collapse: collapse;
     }
+    table.familyTable {
+      width: 100%;
+      min-width: max(100%, var(--family-width));
+      table-layout: fixed;
+    }
+    .familyTable .time { width: 84px; }
+    .familyTable .childNames th { font-size: var(--stundenplan-font-size-body, 0.9em); }
+    .childNames small { display: block; font-weight: normal; }
+    .familyTable [data-day-start] { border-left-width: 3px; }
+    ha-card.compact .familyTable .time { width: 82px; }
+    .familyCourses summary {
+      padding: 6px 1px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 5px;
+      background: color-mix(in srgb, currentColor 7%, transparent);
+    }
+    .familyCourses summary small { display: block; }
+    .familyCourses[open] .cellMulti { margin-top: 8px; }
     table.equalColumns {
       width: 100%;
       table-layout: fixed;
@@ -2903,7 +2987,11 @@ const ut = class ut extends U {
   }
   setSourceType(t) {
     if (!this._config) return;
-    const e = t === "entity" || t === "json" || t === "manual" || t === "sensor" ? t : "manual", s = { ...this._config, source_type: e };
+    const e = t === "entity" || t === "json" || t === "manual" || t === "sensor" || t === "family" ? t : "manual", s = { ...this._config, source_type: e };
+    if (e === "family" && !s.family_members) {
+      const entity = this._config.source_type === "entity" ? s.source_entity_integration || s.source_entity : "";
+      s.family_members = familyMembers([{entity}]);
+    }
     if (e === "json" && s.json_url == null && (s.json_url = ""));
     if (e === "entity") {
       s.source_entity == null && (s.source_entity = "");
@@ -2980,7 +3068,7 @@ const ut = class ut extends U {
       filters: ["Fächer/Angebote gezielt ausblenden.", "M3 4h18l-7 8v7l-4 2v-9z"],
       dates: ["Klassenarbeiten und Erinnerungen nach Datum und Stunde.", "M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15h8M12 12v6"],
       holidays: ["Ferien aus einem Kalender im Stundenplan kennzeichnen.", "M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l3 3 5-5"],
-      replacements: ["Fächer dauerhaft umbenennen oder an einzelnen Tagen ersetzen.", "M4 7h14l-3-3M20 17H6l3 3M18 7l-3 3M6 17l3-3"],
+      replacements: [this._config.source_type === "family" ? "Fächer für alle Kinder umbenennen." : "Fächer dauerhaft umbenennen oder an einzelnen Tagen ersetzen.", "M4 7h14l-3-3M20 17H6l3 3M18 7l-3 3M6 17l3-3"],
       rolling: ["Ganze Woche oder ab heute: Ansicht und Zeitraum wählen.", "M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M9 15h6M13 13l2 2-2 2"],
       typography: ["Textgrößen und Abstände deiner Karte.", "M3 5h12M9 5v15M6 20h6M15 12h6M18 12v8"],
       highlights: ["Heute, aktuellen Unterricht und Pausen hervorheben.", "M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z"],
@@ -3008,7 +3096,8 @@ const ut = class ut extends U {
       // Read existing HA state only; opening the editor must not trigger HTTP requests.
       const reader = new Xt();
       reader.hass = this.hass;
-      rows = reader.getRowsResolved(config);
+      rows = config.source_type === "family" ? config.family_members.flatMap(member =>
+        reader.getRowsFromEntity({...config, source_time_key:"time"}, member.entity, "rows_table") ?? []) : reader.getRowsResolved(config);
     }
     const labels = [...(config.hidden_subjects ?? [])];
     for (const row of rows ?? []) {
@@ -3714,6 +3803,31 @@ const ut = class ut extends U {
     for (const { key } of typographyFields) delete config[key];
     this.emit(config);
   }
+  renderFamilySources() {
+    const members = this._config.family_members;
+    const states = this.hass?.states ?? {};
+    const ids = Object.keys(states).filter(id => id.startsWith("sensor.") && states[id]?.attributes?.view_service === 1).sort();
+    const update = (index, value) => this.setValue("family_members",
+      this._config.family_members.map((m, i) => i === index ? {...m, ...value} : m));
+    return d`<div class="hint">Wähle für jedes Kind einen eigenen Suite-Wochensensor mit denselben Stundenzeiten. Für kleine Bildschirme empfehlen wir „Ab heute“ mit einem weiteren Schultag.</div>
+      ${members.map((member, index) => d`<div class="datedFields familyMember">
+        <div class="aliasRule"><strong>Kind ${index + 1}</strong>
+          ${members.length > 2 ? d`<button type="button" class="datedRemove" aria-label=${`Kind ${index + 1} entfernen`}
+            @click=${() => this.setValue("family_members", members.filter((_, i) => i !== index))}>×</button>` : f}
+        </div>
+        <label>Anzeigename<input type="text" placeholder=${`Kind ${index + 1}`} .value=${member.name}
+          @input=${event => update(index, {name:event.target.value})}></label>
+        <label>Wochensensor<select @change=${event => update(index, {entity:event.target.value})}>
+          <option value="" .selected=${!member.entity}>Sensor auswählen</option>
+          ${member.entity && !ids.includes(member.entity) ? d`<option value=${member.entity} selected>${member.entity} (nicht verfügbar)</option>` : f}
+          ${ids.map(id => d`<option value=${id} .selected=${member.entity === id}
+            ?disabled=${members.some((m, i) => i !== index && m.entity === id)}>
+            ${states[id].attributes.friendly_name || id} (${id})</option>`)}
+        </select></label>
+      </div>`)}
+      <button type="button" class="spBtn" @click=${() => this.setValue("family_members", [...members, {name:"", entity:""}])}>+ Kind hinzufügen</button>
+      <div class="hint">Im kompakten Layout lassen sich drei oder mehr parallele Einträge aufklappen. Filter, Fachnamen und Farben gelten für alle Kinder. Persönliche Termine und einzelne Fachabweichungen bleiben nur in der Einzelansicht sichtbar.</div>`;
+  }
   renderSourceSettings() {
     const t = this._config;
     return this.renderSection(
@@ -3735,6 +3849,7 @@ const ut = class ut extends U {
               options: [
                 { value: "manual", label: "Manuell" },
                 { value: "entity", label: "Stundenplan Suite (Integration)" },
+                { value: "family", label: "Mehrere Kinder (Suite)" },
                 ...(((t.source_type ?? "manual") === "json")
                   ? [{ value: "json", label: "JSON-Datei (deprecated)" }]
                   : []),
@@ -3757,6 +3872,7 @@ const ut = class ut extends U {
               ></ha-form>
             </div>
 
+            ${t.source_type === "family" ? this.renderFamilySources() : f}
             ${(t.source_type ?? "manual") === "entity" ? d`
                   <div class="hint">Stundenplan Suite: Wochensensor für Stundenplan24 oder Schulmanager auswählen.</div>
 
@@ -4111,8 +4227,8 @@ placeholder="sensor.stundenplan"
         ${this.renderRollingSettings()}
         ${(t.source_type ?? "manual") === "manual" ? this.renderSection("Manueller Stundenplan", "manual", this.renderManualRows()) : f}
         ${this.renderFilterSettings()}
-        ${this.renderDatedSettings("replace")}
-        ${this.renderDatedSettings()}
+        ${t.source_type === "family" ? this.renderSection("Fachnamen", "replacements", this._open.replacements ? this.renderSubjectAliases() : f) : this.renderDatedSettings("replace")}
+        ${t.source_type === "family" ? f : this.renderDatedSettings()}
         ${this.renderHolidaySettings()}
 
         ${this.renderSection("Schrift & Abstände", "typography", d`
@@ -4211,6 +4327,7 @@ ut.properties = {
     .editorBrand img { display: block; flex: 0 0 auto; object-fit: contain; }
     .aliasRule { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .aliasRule .datedRemove { position:static; transform:none; flex:none; }
+    .familyMember { border: 1px solid var(--divider-color); border-radius: 10px; margin: 10px 0; }
     .section {
       border: 1px solid var(--divider-color);
       border-radius: 12px;
@@ -4715,14 +4832,14 @@ $([
 ], ht.prototype, "_open", 2);
 customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Xt);
 customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", ht);
-window.__STUNDENPLAN_CARD_VERSION = "v3.13.0";
+window.__STUNDENPLAN_CARD_VERSION = "v3.14.0";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.13.0 (marker: STUNDENPLAN_CARD_v3.13.0)",
+  description: "Stundenplan Card v3.14.0 (marker: STUNDENPLAN_CARD_v3.14.0)",
   preview: !0
 });
 export {

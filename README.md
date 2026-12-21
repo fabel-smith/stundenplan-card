@@ -30,6 +30,10 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
+> **Neu ab v3.14.0:** Die [Familienansicht](#familienansicht) zeigt mehrere
+> Kinder nebeneinander, mit einer gemeinsamen Zeitspalte und einer Spalte je Kind
+> unter jedem Schultag. Auch mit Rolling nutzbar.
+
 > **Neu ab v3.13.0:** Unter **Farben → Ausfall & Änderungen** lassen sich
 > Hintergrund und Textfarbe getrennt einstellen, Statushintergründe entfernen
 > und ausgefallene Fächer durchstreichen. [Details und Update](RELEASE_NOTES_3.13.0.md).
@@ -595,6 +599,50 @@ In der Kartenkonfiguration unter **Datenquellen → Stundenplan Suite
 benötigt keine Schulmanager-Zugangsdaten. Weitere Informationen zur Einrichtung
 stehen im Repository der
 [Stundenplan Suite](https://github.com/fabel-smith/stundenplan-suite).
+
+### Familienansicht
+
+Für Kinder mit gleichen Stundenzeiten brauchst du pro Kind einen eigenen
+Wochensensor der Stundenplan Suite mit datumsgenauer Abfrage (Suite ab v0.4.0).
+
+![Familienplan für drei Kinder am Freitag und am folgenden Montag, mit Beispieldaten](docs/screenshots/familienansicht.png)
+
+1. Öffne im Karteneditor **Datenquellen → Quelle → Mehrere Kinder (Suite)**.
+2. Gib jedem Kind einen Anzeigenamen und wähle den jeweiligen Wochensensor aus.
+   Für das dritte und jedes weitere Kind klicke auf **+ Kind hinzufügen**.
+3. Für heute und den nächsten Schultag wähle **Ansicht & Rolling → Ab heute (rolling)**
+   und stelle **Zusätzliche Tage im Voraus** auf **1**. Für den Wechsel von Freitag
+   auf Montag lass **Auf Kalenderwoche begrenzen** ausgeschaltet.
+
+Beim Tageswechsel **Nach der letzten Stunde** zählt die späteste sichtbare
+Stunde aller Kinder. Fehlt ein Plan, zeigt die betroffene Spalte **Kein Plan**.
+Abweichende Stundenzeiten stehen in getrennten Zeilen. Im kompakten Layout
+kannst du Listen mit mindestens drei parallelen Einträgen aufklappen.
+
+Fachnamen, Fachfarben und Kartenfilter gelten gemeinsam. Persönliche Termine,
+Hinweise und datumsbezogene Fachabweichungen werden nur in der Einzelansicht
+angezeigt. Bestehende Einzelkarten musst du nicht ändern.
+
+<details>
+<summary>YAML-Beispiel für drei Kinder</summary>
+
+```yaml
+type: custom:stundenplan-card
+title: Familienplan
+source_type: family
+family_members:
+  - name: Mia
+    entity: sensor.mia_woche
+  - name: Leo
+    entity: sensor.leo_woche
+  - name: Lina
+    entity: sensor.lina_woche
+view_mode: rolling
+days_ahead: 1
+rolling_week_only: false
+```
+
+</details>
 
 ------------------------------------------------------------------------
 
