@@ -1,6 +1,9 @@
 import { dateKey, periodKey } from './dated-entries.js';
 import { weekKey, TimetableView } from './timetable-view.js';
-import { parseTimeRange } from './time-label.js';
+import { parseTimeRange, timeLabelParts } from './time-label.js';
+import { jsonFamilyView } from './family-json.js';
+
+export const isFamilySource = type => type === 'family' || type === 'family_json';
 
 export function familyMembers(value) {
   const items = Array.isArray(value) ? [...value] : [];
@@ -8,6 +11,8 @@ export function familyMembers(value) {
   return items.map(item => ({
     name: typeof item?.name === 'string' ? item.name : '',
     entity: typeof item?.entity === 'string' ? item.entity.trim() : '',
+    ...(typeof item?.attribute === 'string' ? {attribute:item.attribute} : {}),
+    ...(typeof item?.time_key === 'string' ? {time_key:item.time_key} : {}),
   }));
 }
 
@@ -40,7 +45,15 @@ export class FamilyView {
 const clock = value => String(value ?? '').trim()
   .replace(/^(\d{1,2}:\d\d):\d\d$/, '$1').replace(/^(\d):/, '0$1:');
 
-// Project the dated Suite weeks onto day-major columns. Never zip the row arrays:
+export function jsonFamilyViews(hass, config) {
+  const views = new Map();
+  for (const member of config.family_members) {
+    if (!views.has(member.entity)) views.set(member.entity, jsonFamilyView(hass, config, member));
+  }
+  return views;
+}
+
+// Project dated weeks onto day-major columns. Never zip the row arrays:
 // a missing lesson, extra break or shorter day must not shift another child's lesson.
 export function familyGrid(members, dates, views, buildRows) {
   const rows = new Map(), periods = new Map(), warnings = new Set();
@@ -55,6 +68,7 @@ export function familyGrid(members, dates, views, buildRows) {
       : !view ? 'Kein verfügbarer Suite-Wochensensor.' : view.error ||
         (!view.data ? (view.pending ? 'Plan wird geladen.' : 'Keine Daten verfügbar.') : '');
     if (message) warnings.add(label + ': ' + message);
+    else if (view.warning) warnings.add(label + ': ' + view.warning);
     return { label, data: message ? null : view.data, weeks: new Map() };
   });
   for (const date of dates) {
@@ -79,7 +93,7 @@ export function familyGrid(members, dates, views, buildRows) {
         const range = parseTimeRange(time);
         const start = clock(timing?.start || range.start || row.start);
         const end = clock(timing?.end || range.end || row.end);
-        const period = row.break ? 'break' : periodKey(time);
+        const period = row.break ? 'break' : periodKey(timeLabelParts(time).label);
         const interval = start + '-' + end;
         const rowId = JSON.stringify([period, interval]);
         const text = row.cells?.[index] ?? '';

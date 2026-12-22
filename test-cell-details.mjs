@@ -4,6 +4,7 @@ import { transformSync } from 'esbuild';
 import { normalizeCellDetails, findCellDetails } from './src/cell-details.js';
 import { displaySubject, normalizeSubjectAliases } from './src/subject-aliases.js';
 import { collectEntries, applyDatedEntries } from './src/dated-entries.js';
+import { isFamilySource } from './src/family-view.js';
 
 const code = fs.readFileSync('src/stundenplan-card.ts', 'utf8');
 const start = code.indexOf('  parseCellTriplet(');
@@ -12,8 +13,8 @@ const js = transformSync('const methods = {' + code.slice(start, end)
   .replace(/\n  renderCell\(/, ',\n  renderCell(') + '};', { loader: 'ts' }).code;
 const d = (parts, ...values) => parts.reduce((out, part, i) =>
   out + part + (Array.isArray(values[i]) ? values[i].join('') : values[i] ?? ''), '');
-const methods = Function('d', 'yt', 'subjectColorStyle', 'findCellDetails', 'mergedCellTextKey', 'displaySubject',
-  js + 'return methods;')(d, x => !x.trim(), () => '', findCellDetails, x => x.trim(), displaySubject);
+const methods = Function('d', 'yt', 'subjectColorStyle', 'findCellDetails', 'mergedCellTextKey', 'displaySubject', 'isFamilySource',
+  js + 'return methods;')(d, x => !x.trim(), () => '', findCellDetails, x => x.trim(), displaySubject, isFamilySource);
 methods.filterCellText = x => x;
 const detail = (subject, rooms, teachers, notes = []) => ({
   text: [subject, ...rooms, ...teachers, ...notes].join('\n'), subject, rooms, teachers, notes,
@@ -47,7 +48,7 @@ assert.deepEqual(normalized.Mo[0].original, a);
 assert.equal(plain(methods.renderCell('D\nK6\nRe', {})), 'D Re K6');
 const datedStart = code.indexOf('  getDatedCellDetails(');
 const datedEnd = code.indexOf('\n  }', datedStart) + 4;
-const dated = Function('applyDatedEntries', 'return ({' + code.slice(datedStart, datedEnd) + '}).getDatedCellDetails;')(applyDatedEntries);
+const dated = Function('applyDatedEntries', 'isFamilySource', 'return ({' + code.slice(datedStart, datedEnd) + '}).getDatedCellDetails;')(applyDatedEntries, isFamilySource);
 const rules = collectEntries({dated_entries:[{subject:'Ku', action:'replace', text:'Sport', dates:['2026-11-02']}]}).entries;
 const renamed = dated({days:['Mo']}, {time:'1.',cell_details:{Mo:[a]}}, 0, new Date(2026,10,2,12), rules)[0];
 assert.equal(plain(render(renamed)), 'Sport Gu Werk');

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TimetableView, weekendOffset, weekKey, rowKey } from './src/timetable-view.js';
 import { dateKey } from './src/dated-entries.js';
+import { isFamilySource } from './src/family-view.js';
 
 const saturday = new Date(2026, 9, 31, 12);
 const sunday = new Date(2026, 10, 1, 12);
@@ -53,8 +54,8 @@ function method(name) {
   const start = source.indexOf(`  ${name}(`);
   assert.ok(start >= 0, name);
   const end = source.indexOf('\n  }', start) + 4;
-  return Function('weekKey', 'rowKey', 'dateKey', 'weekendOffset',
-    `return ({${source.slice(start, end).trim()}}).${name}`)(weekKey, rowKey, dateKey, weekendOffset);
+  return Function('weekKey', 'rowKey', 'dateKey', 'weekendOffset', 'isFamilySource',
+    `return ({${source.slice(start, end).trim()}}).${name}`)(weekKey, rowKey, dateKey, weekendOffset, isFamilySource);
 }
 const row = { time: '1.', start: '08:00', end: '08:45', cells: ['Old'] };
 const next = { ...row, cells: ['Next'] };

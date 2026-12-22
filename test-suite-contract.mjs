@@ -114,7 +114,8 @@ assert.equal(filterHiddenSubjects('Ess/Spi GT\r\nMensa\r\n\r\nevR\r\nRaum 1', hi
 assert.equal(filterHiddenSubjects('evR\nRaum\n\nLZ_GS\nRaum 2', hidden), 'evR\nRaum');
 assert.equal(filterHiddenSubjects('---\nVertretung fuer LZ_GS', hidden), '---\nVertretung fuer LZ_GS');
 assert.equal(filterHiddenSubjects('M\n\nE', []), 'M\n\nE');
-const lastEnd = method('getLastLessonEnd', 'shouldAdvanceRollingDay', {ct:isBreak,yt:isEmpty,collectEntries});
+import {isFamilySource} from './src/family-view.js';
+const lastEnd = method('getLastLessonEnd', 'shouldAdvanceRollingDay', {ct:isBreak,yt:isEmpty,collectEntries,isFamilySource});
 const endContext = {
   hasTimetableView: () => false,
   timetableEntity: () => '',

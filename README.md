@@ -30,6 +30,10 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
+> **Neu ab v3.15.0:** Die [Familienansicht mit JSON](#familienansicht-mit-json)
+> zeigt die Wochenplan-Sensoren von Schulmanager Online direkt nebeneinander.
+> Die Stundenplan Suite ist dafür nicht nötig.
+
 > **Neu ab v3.14.0:** Die [Familienansicht](#familienansicht) zeigt mehrere
 > Kinder nebeneinander, mit einer gemeinsamen Zeitspalte und einer Spalte je Kind
 > unter jedem Schultag. Auch mit Rolling nutzbar.
@@ -602,8 +606,55 @@ stehen im Repository der
 
 ### Familienansicht
 
-Für Kinder mit gleichen Stundenzeiten brauchst du pro Kind einen eigenen
+Für Kinder mit gleichen Stundenzeiten gibt es zwei Möglichkeiten:
+die [direkten JSON-Sensoren](#familienansicht-mit-json) oder pro Kind einen
 Wochensensor der Stundenplan Suite mit datumsgenauer Abfrage (Suite ab v0.4.0).
+
+#### Familienansicht mit JSON
+
+![Zwei Schultage mit drei JSON-Beispielplänen](docs/screenshots/familienansicht-json.png)
+
+1. Wähle **Datenquellen → Quelle → Mehrere Kinder (JSON)**.
+2. Gib jedem Kind einen Anzeigenamen und wähle jeweils den eigenen Sensor
+   **Wochenplan JSON** von Schulmanager Online. Weitere Kinder ergänzt du mit **+ Kind hinzufügen**.
+3. Für Schulmanager Online passen die gemeinsamen Vorgaben: Attribut `plan`,
+   Time-Key `Stunde`. Bei anderen Feldnamen kannst du die Werte einmal für
+   alle ändern oder beim jeweiligen Kind **Eigene JSON-Einstellungen** aktivieren.
+   Leere Felder beim Kind übernehmen die gemeinsamen Werte.
+
+Die Karte liest die Sensorattribute direkt. Ein Wochenplan gilt nur für die
+gelieferte Woche. Zeigt Rolling am Freitag schon den nächsten Montag, steht
+dort **Kein Plan**, bis der Sensor diese Woche liefert. Ohne Datumsangabe
+ordnet die Karte den Plan mit einem Hinweis der aktuellen Woche zu.
+
+<details>
+<summary>YAML-Beispiel für drei JSON-Sensoren</summary>
+
+```yaml
+type: custom:stundenplan-card
+title: Familienplan
+source_type: family_json
+family_json:
+  attribute: plan
+  time_key: Stunde
+family_members:
+  - name: Mia
+    entity: sensor.mia_wochenplan_json
+  - name: Leo
+    entity: sensor.leo_wochenplan_json
+  - name: Lina
+    entity: sensor.lina_wochenplan_json
+view_mode: rolling
+days_ahead: 1
+```
+
+Ersetze die Beispiel-IDs durch deine Sensoren. Liefert etwa Linas Sensor
+andere Feldnamen, ergänze bei ihr auf derselben Ebene wie `entity` die
+Einträge `attribute: rows_table` und `time_key: time`.
+
+</details>
+
+#### Familienansicht mit Suite
 
 ![Familienplan für drei Kinder am Freitag und am folgenden Montag, mit Beispieldaten](docs/screenshots/familienansicht.png)
 
@@ -614,17 +665,8 @@ Wochensensor der Stundenplan Suite mit datumsgenauer Abfrage (Suite ab v0.4.0).
    und stelle **Zusätzliche Tage im Voraus** auf **1**. Für den Wechsel von Freitag
    auf Montag lass **Auf Kalenderwoche begrenzen** ausgeschaltet.
 
-Beim Tageswechsel **Nach der letzten Stunde** zählt die späteste sichtbare
-Stunde aller Kinder. Fehlt ein Plan, zeigt die betroffene Spalte **Kein Plan**.
-Abweichende Stundenzeiten stehen in getrennten Zeilen. Im kompakten Layout
-kannst du Listen mit mindestens drei parallelen Einträgen aufklappen.
-
-Fachnamen, Fachfarben und Kartenfilter gelten gemeinsam. Persönliche Termine,
-Hinweise und datumsbezogene Fachabweichungen werden nur in der Einzelansicht
-angezeigt. Bestehende Einzelkarten musst du nicht ändern.
-
 <details>
-<summary>YAML-Beispiel für drei Kinder</summary>
+<summary>YAML-Beispiel für drei Suite-Sensoren</summary>
 
 ```yaml
 type: custom:stundenplan-card
@@ -643,6 +685,17 @@ rolling_week_only: false
 ```
 
 </details>
+
+#### Für beide Familienansichten
+
+Beim Tageswechsel **Nach der letzten Stunde** zählt die späteste sichtbare
+Stunde aller Kinder. Fehlt ein Plan, zeigt die betroffene Spalte **Kein Plan**.
+Abweichende Stundenzeiten stehen in getrennten Zeilen. Im kompakten Layout
+kannst du Listen mit mindestens drei parallelen Einträgen aufklappen.
+
+Fachnamen, Fachfarben und Kartenfilter gelten gemeinsam. Persönliche Termine,
+Hinweise und datumsbezogene Fachabweichungen werden nur in der Einzelansicht
+angezeigt. Bestehende Einzelkarten musst du nicht ändern.
 
 ------------------------------------------------------------------------
 
