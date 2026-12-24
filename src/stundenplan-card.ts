@@ -7,6 +7,7 @@ import { suiteFilterInfo, timetableSourceAttributes } from "./suite-filters.js";
 import { TimetableView, weekendOffset, weekKey, rowKey } from "./timetable-view.js";
 import { FamilyView, familyGrid, familyMembers, isFamilySource, jsonFamilyViews } from "./family-view.js";
 import { jsonFields } from "./family-json.js";
+import { familyTargets, familyNoteError, collectFamilyNotes, familyCellNotes } from "./family-notes.js";
 import { normalizeCellDetails, findCellDetails } from "./cell-details.js";
 import cardBrandIcon from "./assets/icon-editor.png?inline";
 import { displaySubject, normalizeSubjectAliases } from "./subject-aliases.js";
@@ -1278,6 +1279,7 @@ const v = (D = class extends U {
       strike_cancelled_subject: E(t.strike_cancelled_subject, !1),
       subject_colors: normalizeSubjectColors(t.subject_colors),
       dated_entries: Array.isArray(t.dated_entries) ? t.dated_entries : [],
+      ...(isFamilySource(f) || Array.isArray(t.family_notes) ? {family_notes:Array.isArray(t.family_notes) ? t.family_notes : []} : {}),
       show_upcoming_notes: E(t.show_upcoming_notes, !1),
       dated_entries_entity: typeof t.dated_entries_entity === "string" ? t.dated_entries_entity.trim() : "",
       calendar_entity: typeof t.calendar_entity === "string" ? t.calendar_entity.trim() : "",
@@ -1466,12 +1468,12 @@ const v = (D = class extends U {
     const { isoWeek: s } = Bt(e), i = s % 2 === 0, n = !!t.week_a_is_even_kw;
     return i === n ? "A" : "B";
   }
-  weekFromMap(t) {
+  weekFromMap(t, date = this.getBaseDate(t)) {
     const e = (t.week_map_entity ?? "").toString().trim();
     if (!e) return null;
     const s = (t.week_map_attribute ?? "").toString().trim(), i = this.readEntityJson(e, s);
     if (!i || typeof i != "object") return null;
-    const { isoWeek: n, isoYear: o } = Bt(this.getBaseDate(t)), l = String(n), a = String(o);
+    const { isoWeek: n, isoYear: o } = Bt(date), l = String(n), a = String(o);
     if (i?.[a] && typeof i[a] == "object") {
       const _ = zt(i[a][l]);
       if (_) return _;
@@ -1479,8 +1481,10 @@ const v = (D = class extends U {
     const c = zt(i?.[l]);
     return c || null;
   }
-  getActiveWeek(t) {
-    return t.week_mode === "week_map" ? this.weekFromMap(t) ?? this.weekFromParity(t) : t.week_mode === "kw_parity" ? this.weekFromParity(t) : "A";
+  getActiveWeek(t, date) {
+    if (t.week_mode !== "kw_parity" && t.week_mode !== "week_map") return "A";
+    const mapped = t.week_mode === "week_map" ? this.weekFromMap(t, date) : null;
+    return mapped ?? (date ? this.weekFromParityAtDate(t, date) : this.weekFromParity(t));
   }
   filterCellText(t, e) {
     return filterHiddenSubjects((t ?? "").toString().trim(), e.hidden_subjects);
@@ -1489,6 +1493,7 @@ const v = (D = class extends U {
     if (this.timetableEntity(config)) row = this.getManualRowForDate(config, row, -1, date);
     const original = this.filterCellText(row?.cells?.[day], config);
     if (!entries?.length || ct(row)) return { text: original, notes: [] };
+    if (row?.family_entities) return {text:original, notes:familyCellNotes(row, day, date, entries)};
     const notes = new Map(), blocks = [];
     applyDatedEntries("", row, day, date, entries).notes.forEach(note => notes.set(JSON.stringify(note), note));
     for (const block of original.split(/\r?\n\s*\r?\n/)) {
@@ -1508,7 +1513,7 @@ const v = (D = class extends U {
   }
   getDatedCellDetails(config, row, day, date, entries) {
     const details = row?.cell_details?.[isFamilySource(config.source_type) ? day : config.days[day]] ?? [];
-    if (!entries?.length) return details;
+    if (!entries?.length || isFamilySource(config.source_type)) return details;
     return details.map(detail => {
       const text = applyDatedEntries(detail.text, row, day, date, entries).text;
       const subject = text.split("\n")[0];
@@ -1684,15 +1689,15 @@ const v = (D = class extends U {
       detail: { config: this.config, date: dateKey(date), period: periodKey(row?.cell_times?.[dayIndex]?.time || row?.time),
         note, sourceText: row?.cells?.[dayIndex] ?? "" } }));
   }
-  updatePreviewTooltip(t, event) {
-    if (isFamilySource(t.source_type) || !cardEditDialog(this)) return;
+  updatePreviewTooltip(t, event, entity) {
+    if (!cardEditDialog(this) || (isFamilySource(t.source_type) && !entity)) return;
     const detail = { config: this.config, text: t.source_type === "manual" ? "Fach bearbeiten" : "Termin oder Hinweis hinzufügen" };
     // Ask the editor on hover: opening an accordion does not rerender the preview.
     this.dispatchEvent(new CustomEvent("stundenplan-preview-tooltip", { bubbles: true, composed: true, detail }));
     event.currentTarget.title = detail.text;
   }
-  handlePreviewCell(t, event, rowIndex, dayIndex, date, span = 1) {
-    if (isFamilySource(t.source_type) || !cardEditDialog(this)) return;
+  handlePreviewCell(t, event, rowIndex, dayIndex, date, span = 1, familyRows = null) {
+    if (!cardEditDialog(this)) return;
     event.stopPropagation();
     // A merged cell still represents multiple editable source rows.
     let tr = event.currentTarget.parentElement;
@@ -1701,11 +1706,13 @@ const v = (D = class extends U {
       if (tr && event.clientY >= tr.getBoundingClientRect().top) rowIndex++;
       else break;
     }
-    const targetRow = this.getManualRowForDate(t, this._rowsCache[rowIndex], rowIndex, date);
+    const targetRow = familyRows ? familyRows[rowIndex] : this.getManualRowForDate(t, this._rowsCache[rowIndex], rowIndex, date);
+    const target = targetRow?.family_entities?.[dayIndex];
+    if (isFamilySource(t.source_type) && !target) return;
     const period = periodKey(targetRow?.cell_times?.[dayIndex]?.time || targetRow?.time);
     if (dayIndex >= 0 && targetRow && !ct(targetRow) && period && dateKey(date)) {
       const noteEvent = new CustomEvent("stundenplan-add-note", { bubbles: true, composed: true, cancelable: true,
-        detail: { config: this.config, date: dateKey(date), period } });
+        detail: { config: this.config, date: dateKey(date), period, target } });
       if (!this.dispatchEvent(noteEvent)) return;
     }
     if (t.source_type !== "manual") return;
@@ -2136,16 +2143,23 @@ const v = (D = class extends U {
 
   renderCardLayout(t, vmOverride = null, popup = !1) {
     const family = isFamilySource(t.source_type);
-    const u = this.getHeaderDaysFromEntity(t), s = this.getTodayIndex(t.days ?? [], u), vm = ((vmOverride ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), da = Number(t.days_ahead), daysAhead = Number.isFinite(da) ? Math.max(0, Math.min(6, Math.floor(da))) : 0, i = "1px solid var(--stundenplan-divider-color, var(--divider-color))", n = Lt(t.highlight_today_color ?? "", 0.12), o = Lt(t.highlight_current_color ?? "", 0.18), l = (t.highlight_current_text_color ?? "").toString().trim(), a = (t.highlight_current_time_text_color ?? "").toString().trim(), c = !family && t.week_mode !== "off", _ = c ? this.getActiveWeek(t) : null, h = this.getWeekOffsetValue(t), sourceType = (t.source_type ?? "manual").toString(), showTimeColumn = t.show_time_column !== !1,
+    const u = this.getHeaderDaysFromEntity(t), s = this.getTodayIndex(t.days ?? [], u), vm = ((vmOverride ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), da = Number(t.days_ahead), daysAhead = Number.isFinite(da) ? Math.max(0, Math.min(6, Math.floor(da))) : 0, i = "1px solid var(--stundenplan-divider-color, var(--divider-color))", n = Lt(t.highlight_today_color ?? "", 0.12), o = Lt(t.highlight_current_color ?? "", 0.18), l = (t.highlight_current_text_color ?? "").toString().trim(), a = (t.highlight_current_time_text_color ?? "").toString().trim(), h = this.getWeekOffsetValue(t), sourceType = (t.source_type ?? "manual").toString(), showTimeColumn = t.show_time_column !== !1,
         p = !popup && (family || (t.week_offset_entity ?? "").trim().length > 0),
-        hasPager = p && (family || sourceType === "entity" || (sourceType === "sensor" && (t.week_mode ?? "off") !== "off")), showPager = hasPager && t.show_week_navigation !== !1, g = u && u.length >= (t.days?.length ?? 0) ? u : null, upd = family ? null : this.getHeaderUpdatedFromEntity(t), O = this.getBaseDate(t), B = this.mondayOfWeek(O), tapAction = this.normalizeTapAction(t.tap_action), displayMode = popup ? "default" : (t.display_mode ?? "default"), cardClass = `${displayMode === "compact" ? "compact" : ""}${!popup && tapAction.action !== "none" ? " tappable" : ""}${popup ? " popupCard" : ""}${t.header_table_gap != null ? " customHeaderGap" : ""}`, showTitle = t.show_title !== !1 && ((t.title ?? "").toString().trim().length > 0), titleStyle = this.getTitleStyle(t), showHeaderRow = showTitle || c || showPager,
+        hasPager = p && (family || sourceType === "entity" || (sourceType === "sensor" && (t.week_mode ?? "off") !== "off")), showPager = hasPager && t.show_week_navigation !== !1, g = u && u.length >= (t.days?.length ?? 0) ? u : null, upd = family ? null : this.getHeaderUpdatedFromEntity(t), O = this.getBaseDate(t), B = this.mondayOfWeek(O), tapAction = this.normalizeTapAction(t.tap_action), displayMode = popup ? "default" : (t.display_mode ?? "default"), cardClass = `${displayMode === "compact" ? "compact" : ""}${!popup && tapAction.action !== "none" ? " tappable" : ""}${popup ? " popupCard" : ""}${t.header_table_gap != null ? " customHeaderGap" : ""}`, showTitle = t.show_title !== !1 && ((t.title ?? "").toString().trim().length > 0), titleStyle = this.getTitleStyle(t),
         rollingActive = vm === "rolling" && (popup || !hasPager || (h ?? 0) === 0),
         rollingSlots = rollingActive ? this.getRollingVisibleSlots(t, daysAhead) : [],
         idxs = rollingSlots.length ? rollingSlots.map((y) => y.orig) : Array.from({ length: t.days?.length ?? 0 }, (y, m) => m),
         daysVis = idxs.map((y) => t.days[y]),
         rollingDates = rollingSlots.length ? rollingSlots.map((y) => y.date) : null,
-        dated = family ? {entries:[], warnings:[]} : this.collectDatedEntries(t),
+        dated = family ? collectFamilyNotes(t) : this.collectDatedEntries(t),
         columnDates = this.getColumnDates(t, rollingDates),
+        // Rolling may start in the next week or show two different weeks at once.
+        familyWeeks = family && t.week_mode !== "off"
+          ? columnDates.map(date => dateKey(date) ? this.getActiveWeek(t, date) : null) : [],
+        mixedWeeks = new Set(familyWeeks.filter(Boolean)).size > 1,
+        weekBadge = family ? (mixedWeeks ? null : familyWeeks.find(Boolean))
+          : t.week_mode !== "off" ? this.getActiveWeek(t) : null,
+        showHeaderRow = showTitle || weekBadge || showPager,
         grid = family ? this.familyTable(t, columnDates) : null,
         e = grid?.rows ?? this._rowsCache,
         span = family ? t.family_members.length : 1,
@@ -2191,7 +2205,7 @@ const v = (D = class extends U {
           ${showTitle ? d`<div class="title" style=${titleStyle}>${t.title ?? ""}</div>` : d`<div class="titleSpacer"></div>`}
 
           <div class="headRight">
-            ${c ? d`<div class="weekBadgeInline">Woche <b>${_}</b></div>` : d``}
+            ${weekBadge ? d`<div class="weekBadgeInline">Woche <b>${weekBadge}</b></div>` : d``}
 
             ${showPager ? d`
                   <div class="offsetInline">
@@ -2227,7 +2241,7 @@ const v = (D = class extends U {
       }
       return d`
                     <th colspan=${span} scope=${family ? "colgroup" : "col"} class=${W} style=${`--sp-hl:${n};`}>
-                      <div>${y}</div>
+                      <div>${y}${mixedWeeks && familyWeeks[m] ? d`<span class="familyWeek">Woche ${familyWeeks[m]}</span>` : f}</div>
                       ${t.show_header_date !== !1 ? d`<div class="thDate">${b}</div>` : d``}
                       ${columnHolidays[m]?.length ? d`<div class="holidayDay" title=${columnHolidays[m].map(holiday => holiday.title).join(", ")}>Ferien</div>` : f}
                       ${rollingDates?.[m] ? (updMap.get(this.fmtYMD(rollingDates[m])) ? d`<div class="thUpdated">(aktualisiert: ${updMap.get(this.fmtYMD(rollingDates[m]))})</div>` : d``) : (upd?.[orig] ? d`<div class="thUpdated">(aktualisiert: ${upd[orig]})</div>` : d``)}
@@ -2290,7 +2304,7 @@ const v = (D = class extends U {
           return !!start && !!end && this.isNowBetween(start, end);
         })(), cellCurrent = isToday && (w || mergedCurrent);
         const currentColor = pt && se && cellCurrent && t.highlight_current_text && l && (family || (s >= 0 && orig === s)) ? l : "";
-        return currentColor && (Ct += `color:${currentColor};`), d`<td ?data-day-start=${family && P > 0 && P % span === 0} class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event)} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
+        return currentColor && (Ct += `color:${currentColor};`), d`<td ?data-day-start=${family && P > 0 && P % span === 0} class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event, m.family_entities?.[orig])} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span, grid?.rows)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
           title=${cardEditDialog(this) ? "Hinweis bearbeiten" : f}
           role=${cardEditDialog(this) ? "button" : f} tabindex=${cardEditDialog(this) ? "0" : f}
           @click=${event => this.handlePreviewNote(t, event, rowForDay ?? m, orig, dateForColumn(P), note)}
@@ -2446,6 +2460,7 @@ const v = (D = class extends U {
       table-layout: fixed;
     }
     .familyTable .time { width: 84px; }
+    .familyWeek { margin-inline-start: 0.6em; font-size: 0.8em; font-weight: 500; white-space: nowrap; }
     .familyTable .childNames th { font-size: var(--stundenplan-font-size-body, 0.9em); }
     .childNames small { display: block; font-weight: normal; }
     .familyTable [data-day-start] { border-left-width: 3px; }
@@ -2875,8 +2890,11 @@ const ut = class ut extends U {
       this.requestUpdate();
     }
   }
+  noteKey() {
+    return isFamilySource(this._config.source_type) ? "family_notes" : "dated_entries";
+  }
   async openPreviewNote(event) {
-    const { config, date, period, note, sourceText } = event.detail ?? {};
+    const { config, date, period, note, sourceText, target } = event.detail ?? {};
     if (!this._config || JSON.stringify(config) !== JSON.stringify(this._config) || !validDate(date) || !period) return;
     if (!note && this._config.source_type === "manual" && !this._open.dates) return;
     event.preventDefault();
@@ -2885,12 +2903,12 @@ const ut = class ut extends U {
     this._datedReadOnly = false;
     if (note) {
       const when = new Date(`${date}T12:00:00`);
-      const index = (this._config.dated_entries ?? []).findIndex(entry => {
+      const index = isFamilySource(config.source_type) ? note.index : (this._config.dated_entries ?? []).findIndex(entry => {
         const entries = collectEntries({ dated_entries: [entry] }).entries;
         return applyDatedEntries(sourceText, { time: period }, 0, when, entries).notes.some(candidate =>
           candidate.text === note.text && (candidate.color || "") === (note.color || "") && (candidate.background || "") === (note.background || ""));
       });
-      if (index < 0) { this._datedReadOnly = true; this.requestUpdate(); return; }
+      if (!Number.isInteger(index) || index < 0) { this._datedReadOnly = true; this.requestUpdate(); return; }
       this._datedOpen = index;
       this.requestUpdate(); await this.updateComplete;
       const panel = this.shadowRoot.querySelector(`[data-entry-index="${index}"]`);
@@ -2899,13 +2917,13 @@ const ut = class ut extends U {
       input?.scrollIntoView({ block: "nearest" }); input?.focus({ preventScroll: true });
       return;
     }
-    await this.addDatedNote(date, period);
+    await this.addDatedNote(date, period, target);
   }
-  async addDatedNote(date, period) {
+  async addDatedNote(date, period, target) {
     // A draft is editor-only; clicking the preview must not dirty the card config.
     this._datedDraftEntry ??= { action: "note", match: "period", text: "", dates: [], periods: [] };
     this._datedOpen = -1;
-    this.updateDatedEntry(-1, { ...(date ? { dates: [date] } : {}), ...(period ? { periods: [period] } : {}) });
+    this.updateDatedEntry(-1, { ...(date ? { dates: [date] } : {}), ...(period ? { periods: [period] } : {}), ...(target ? {target} : {}) });
     await this.updateComplete;
     const input = this.shadowRoot.querySelector(`[data-entry-index="${this._datedOpen}"] input[data-note-text]`);
     input?.scrollIntoView({ block: "nearest" }); input?.focus({ preventScroll: true });
@@ -2964,7 +2982,16 @@ const ut = class ut extends U {
     const e = ((t?.type ?? "") + "").toString();
     if (e !== "custom:stundenplan-card" && e !== "stundenplan-card")
       throw new Error(`Unsupported editor type: ${e}`);
-    this._config = this.normalizeConfig(this.clone(t));
+    const next = this.normalizeConfig(this.clone(t));
+    this.resetNoteDraftOnSourceChange(next);
+    this._config = next;
+  }
+  resetNoteDraftOnSourceChange(next) {
+    if (isFamilySource(this._config?.source_type) !== isFamilySource(next.source_type)) {
+      this._datedDraftEntry = null;
+      this._datedOpen = null;
+      this._datedReadOnly = false;
+    }
   }
   normalizeConfig(t) {
     return new Xt().normalizeConfig(t);
@@ -2993,6 +3020,7 @@ const ut = class ut extends U {
     if (!this._config) return;
     const e = t === "entity" || t === "json" || t === "manual" || t === "sensor" || isFamilySource(t) ? t : "manual", s = { ...this._config, source_type: e };
     const fromJsonSensor = e === "family_json" && this._config.source_type === "sensor";
+    this.resetNoteDraftOnSourceChange(s);
     if (e === "family_json" && !s.family_json) {
       s.family_json = jsonFields(fromJsonSensor ? {attribute:s.source_attribute, time_key:s.source_time_key} : {});
     }
@@ -3000,6 +3028,11 @@ const ut = class ut extends U {
       const entity = fromJsonSensor ? s.source_entity_legacy || s.source_entity :
         e === "family" && this._config.source_type === "entity" ? s.source_entity_integration || s.source_entity : "";
       s.family_members = familyMembers([{entity}]);
+    }
+    if (isFamilySource(e)) {
+      // Emit the same normalized field order the preview uses for its editor identity check.
+      this.emit(this.normalizeConfig(s));
+      return;
     }
     if (e === "json" && s.json_url == null && (s.json_url = ""));
     if (e === "entity") {
@@ -3224,27 +3257,32 @@ const ut = class ut extends U {
     `;
   }
   updateDatedEntry(index, patch) {
+    const key = this.noteKey();
     if (index === -1 || index === -2) {
       const draftKey = index === -1 ? "_datedDraftEntry" : "_datedReplacementDraft";
       if (!this[draftKey]) return;
       this[draftKey] = { ...this[draftKey], ...patch };
-      if (validateEntry({ ...this[draftKey], enabled: true })) { this.requestUpdate(); return; }
-      const entries = this._config.dated_entries ?? [];
+      const draft = { ...this[draftKey], enabled: true };
+      if (key === "family_notes" ? familyNoteError(draft, familyTargets(this._config.family_members)) : validateEntry(draft)) {
+        this.requestUpdate(); return;
+      }
+      const entries = this._config[key] ?? [];
       const completed = this[draftKey];
       this[draftKey] = null;
       this._datedOpen = entries.length;
-      this.setValue("dated_entries", [...entries, completed]);
+      this.setValue(key, [...entries, completed]);
       return;
     }
-    const entries = [...(this._config.dated_entries ?? [])];
+    const entries = [...(this._config[key] ?? [])];
     entries[index] = { ...entries[index], ...patch };
-    this.setValue("dated_entries", entries);
+    this.setValue(key, entries);
   }
   renderDatedSettings(action = "note") {
     const replacement = action === "replace", section = replacement ? "replacements" : "dates",
       title = replacement ? "Fachnamen & Abweichungen" : "Termine und Hinweise eintragen";
     if (!this._open[section]) return this.renderSection(title, section, f);
-    const config = this._config, entries = config.dated_entries ?? [];
+    const config = this._config, key = this.noteKey(), entries = config[key] ?? [];
+    const family = key === "family_notes", targets = family ? familyTargets(config.family_members) : null;
     const visibleEntries = entries.map((raw, index) => ({ raw, index })).filter(({ raw }) => (raw?.action === "replace") === replacement);
     const currentEntries = visibleEntries.filter(({ raw }) => !isPastEntry(raw, this._datedToday));
     if (!replacement && this._datedDraftEntry) currentEntries.push({ raw: this._datedDraftEntry, index: -1 });
@@ -3252,28 +3290,33 @@ const ut = class ut extends U {
     const pastEntries = visibleEntries.filter(({ raw }) => isPastEntry(raw, this._datedToday));
     const formatList = value => Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
     const renderEntry = ({ raw, index }) => {
-        const entry = raw && typeof raw === "object" ? raw : {}, error = validateEntry(raw), byPeriod = isPeriodNote(entry), summary = entrySummary(entry, this._datedToday);
+        const entry = raw && typeof raw === "object" ? raw : {}, error = family ? familyNoteError(raw, targets) : validateEntry(raw),
+          byPeriod = isPeriodNote(entry), summary = entrySummary(entry, this._datedToday);
         return d`<details class="datedEntry" data-entry-index=${index} .open=${this._datedOpen === index}>
-          <summary><span class="datedTitle">${replacement ? `${entry.subject || "Fach"} → ${entry.text || "Neuer Fachname"}` : summary.title}</span><span class="datedMeta">${index < 0 ? "Entwurf · " : ""}${summary.detail}</span>
+          <summary><span class="datedTitle">${replacement ? `${entry.subject || "Fach"} → ${entry.text || "Neuer Fachname"}` : summary.title}</span><span class="datedMeta">${family ? (targets.get(entry.target) ?? "Kind auswählen") + " · " : ""}${index < 0 ? "Entwurf · " : ""}${summary.detail}</span>
             <button type="button" class="datedRemove" aria-label=${index < 0 ? "Entwurf verwerfen" : "Eintrag entfernen"}
               title=${index < 0 ? "Entwurf verwerfen" : `${summary.title} entfernen`} @click=${event => {
                 event.preventDefault(); event.stopPropagation();
                 this._datedOpen = -1;
                 if (index < 0) { this[index === -1 ? "_datedDraftEntry" : "_datedReplacementDraft"] = null; this.requestUpdate(); return; }
-                this.setValue("dated_entries", entries.filter((_, i) => i !== index));
+                this.setValue(key, entries.filter((_, i) => i !== index));
               }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
           </summary>
           <div class="datedFields">
             ${index < 0 ? d`<div class="hint">${replacement ? "Noch nicht übernommen. Erst mit ursprünglichem Fach, neuem Fachnamen und Datum wird daraus eine Abweichung." : "Noch nicht übernommen. Erst mit Text, Datum und Stunde wird daraus ein Termin. Weitere Fachklicks ändern nur diesen Entwurf."}</div>` : f}
             <label class="subjectChoice"><input type="checkbox" .checked=${entry.enabled !== false}
               @change=${event => this.updateDatedEntry(index, { enabled: event.target.checked })}><span>Aktiv</span></label>
+            ${family ? d`<label>Für wen?<select aria-label="Für wen?" @change=${event => this.updateDatedEntry(index, {target:event.target.value})}>
+              <option value="" disabled .selected=${!targets.has(entry.target)}>${entry.target ? "Kind nicht mehr verfügbar" : "Kind auswählen"}</option>
+              ${[...targets].map(([value,label]) => d`<option value=${value} .selected=${entry.target === value}>${label}</option>`)}
+            </select></label>` : f}
             ${replacement ? d`<label>Ursprüngliches Fach<input type="text" .value=${entry.subject ?? ""} placeholder="z. B. Sport oder Mathe"
               @change=${event => this.updateDatedEntry(index, { subject: event.target.value })}></label>` : !byPeriod ? d`<details class="legacyAssignment"><summary>Bisherige Fachzuordnung: ${entry.subject || "nicht angegeben"}</summary>
               <div class="datedFields"><div class="hint">Dieser ältere Eintrag gilt weiterhin nur beim gewählten Fach. Für die Umstellung Unterrichtsstunden angeben; danach gilt er dort unabhängig vom Fachnamen.</div>
               <label>Fach für bisherigen Eintrag<input type="text" .value=${entry.subject ?? ""} @change=${event => this.updateDatedEntry(index, { subject: event.target.value })}></label>
               <button type="button" class="spBtn" ?disabled=${!formatList(entry.periods).trim()} @click=${() => {
                 const converted = { ...entry, match: "period" }; delete converted.subject;
-                const next = [...entries]; next[index] = converted; this.setValue("dated_entries", next);
+                const next = [...entries]; next[index] = converted; this.setValue(this.noteKey(), next);
               }}>Auf Datum und Stunde umstellen</button></div>
             </details>` : f}
             <label>${entry.action === "replace" ? "Neuer Fachname" : "Termin / Hinweis"}<input type="text" data-note-text .value=${entry.text ?? ""}
@@ -3305,7 +3348,8 @@ const ut = class ut extends U {
     };
     return this.renderSection(title, section, d`
       ${replacement ? d`${this.renderSubjectAliases()}<hr><strong>An bestimmten Tagen ersetzen</strong>` : f}
-      ${!replacement ? d`<div class="datedFields">
+      ${family ? d`<div class="hint">Klicke auf eine Stunde in der Vorschau oder auf „+ Termin hinzufügen“. Für gemeinsame Hinweise wähle „Alle Kinder“. Die Zuordnung folgt dem Wochensensor, auch wenn du das Kind umbenennst.</div>` : f}
+      ${!replacement && !family ? d`<div class="datedFields">
         ${this.isHaEntityPickerAvailable() ? d`<ha-entity-picker
           .hass=${this.hass} .value=${config.calendar_entity ?? ""} .includeDomains=${["calendar"]}
           .label=${"Kalender für Termine (optional)"} .allowCustomEntity=${false}
@@ -3317,12 +3361,12 @@ const ut = class ut extends U {
         </select></label>`}
         <div class="hint">Ganztägige Einzeltermine im Kalender anlegen, z. B. „Mathearbeit [3,4]“ oder „Pasta [Essen]“. Andere Termine bleiben im Kalender. Nur die Editorvorschau zeigt, wie viele übersprungen wurden. Die Karte prüft die nächsten 60 Tage alle 5 Minuten.</div>
       </div>` : f}
-      ${!replacement ? d`${this.renderToggle("show_upcoming_notes", "Anstehende Termine unter der Tabelle anzeigen")}
+      ${!replacement && !family ? d`${this.renderToggle("show_upcoming_notes", "Anstehende Termine unter der Tabelle anzeigen")}
         <div class="hint">Standardmäßig aus. Hinweise in den Unterrichtsstunden bleiben sichtbar; gespeicherte Termine werden nicht gelöscht.</div>` : f}
-      <div class="hint">${replacement ? "Gib das ursprüngliche Fach und den neuen Fachnamen ein, z. B. Schwimmen → Sport. Wähle die Tage, an denen die Änderung gelten soll. Die Quelldaten bleiben unverändert; kein automatischer Zweiwochenwechsel." : "Klicke auf „+ Termin hinzufügen“ oder auf ein Fach in der Vorschau, um einen Termin oder Hinweis anzulegen. Zukünftige Termine sind auch ohne geladenen Stundenplan über die Datumseingabe möglich. Vorhandene Hinweise kannst du zum Bearbeiten anklicken."}</div>
+      ${family ? f : d`<div class="hint">${replacement ? "Gib das ursprüngliche Fach und den neuen Fachnamen ein, z. B. Schwimmen → Sport. Wähle die Tage, an denen die Änderung gelten soll. Die Quelldaten bleiben unverändert; kein automatischer Zweiwochenwechsel." : "Klicke auf „+ Termin hinzufügen“ oder auf ein Fach in der Vorschau, um einen Termin oder Hinweis anzulegen. Zukünftige Termine sind auch ohne geladenen Stundenplan über die Datumseingabe möglich. Vorhandene Hinweise kannst du zum Bearbeiten anklicken."}</div>`}
       ${!replacement && this._datedReadOnly ? d`<div class="hint" role="status">Dieser Hinweis gehört zu keinem lokalen Termin. Hinweise aus einem Kalender oder einer Sensorquelle bitte dort bearbeiten.</div>` : f}
       ${!replacement && config.source_type === "manual" ? d`<div class="hint">Solange dieser Bereich geöffnet ist, legt ein Vorschauklick einen Termin an. Zum Bearbeiten der Fächer diesen Bereich schließen.</div>` : f}
-      ${!currentEntries.length ? d`<div class="infoBox slim">${replacement ? "Keine aktuellen oder zukünftigen Abweichungen." : config.calendar_entity || config.dated_entries_entity ? "Keine aktuellen oder zukünftigen manuell eingetragenen Hinweise." : "Keine aktuellen oder zukünftigen Hinweise."}</div>` : f}
+      ${!currentEntries.length ? d`<div class="infoBox slim">${replacement ? "Keine aktuellen oder zukünftigen Abweichungen." : !family && (config.calendar_entity || config.dated_entries_entity) ? "Keine aktuellen oder zukünftigen manuell eingetragenen Hinweise." : "Keine aktuellen oder zukünftigen Hinweise."}</div>` : f}
       ${currentEntries.map(renderEntry)}
       <button type="button" class="spBtn" @click=${async () => {
         if (!replacement) { await this.addDatedNote(); return; }
@@ -3339,7 +3383,7 @@ const ut = class ut extends U {
         ${pastEntries.map(renderEntry)}
       </details>` : f}
       ${replacement ? d`<div class="hint">Erkennbare Ausfall- und Vertretungshinweise werden nicht ersetzt. Bei widersprüchlichen Abweichungen bleibt das Original stehen.</div>` : f}
-      ${collectEntries(config, this.hass).warnings.map(warning => d`<div class="hint" role="status">${warning}</div>`)}
+      ${(family ? collectFamilyNotes(config) : collectEntries(config, this.hass)).warnings.map(warning => d`<div class="hint" role="status">${warning}</div>`)}
     `);
   }
   renderHolidaySettings() {
@@ -3845,6 +3889,25 @@ const ut = class ut extends U {
       ${custom ? d`${this.renderFamilyJsonFields(member, common, update)}
         <div class="hint">Leere Felder übernehmen die gemeinsamen Einstellungen.</div>` : f}`;
   }
+  renderFamilyWeekSetting() {
+    const config = this._config;
+    const mode = config.week_mode === "kw_parity" ? (config.week_a_is_even_kw ? "even" : "odd") : config.week_mode;
+    return d`<div class="datedFields">
+      <label>A/B-Kennzeichnung für alle Kinder
+        <select @change=${event => {
+          const value = event.target.value;
+          this.emit({...this._config, week_mode:value === "off" ? "off" : "kw_parity",
+            week_a_is_even_kw:value === "off" ? this._config.week_a_is_even_kw : value === "even"});
+        }}>
+          <option value="off" .selected=${mode === "off"}>Aus</option>
+          <option value="even" .selected=${mode === "even"}>Woche A = gerade Kalenderwoche</option>
+          <option value="odd" .selected=${mode === "odd"}>Woche A = ungerade Kalenderwoche</option>
+          ${mode === "week_map" ? d`<option value="week_map" selected>Wochenzuordnung aus YAML</option>` : f}
+        </select>
+      </label>
+      <div class="hint">Zeigt Woche A oder B an. Die Stundenpläne kommen weiterhin von den gewählten Sensoren.</div>
+    </div>`;
+  }
   renderFamilySources() {
     if (!this._open.sources) return f;
     const json = this._config.source_type === "family_json";
@@ -3860,6 +3923,7 @@ const ut = class ut extends U {
         ${this.renderFamilyJsonFields(common, jsonFields(), fields =>
           this.setValue("family_json", jsonFields({...this._config.family_json, ...fields})))}
       </div>` : d`<div class="hint">Wähle für jedes Kind einen eigenen Suite-Wochensensor mit denselben Stundenzeiten. Für kleine Bildschirme empfehlen wir „Ab heute“ mit einem weiteren Schultag.</div>`}
+      ${this.renderFamilyWeekSetting()}
       ${members.map((member, index) => d`<div class="datedFields familyMember">
         <div class="aliasRule"><strong>Kind ${index + 1}</strong>
           ${members.length > 2 ? d`<button type="button" class="datedRemove" aria-label=${`Kind ${index + 1} entfernen`}
@@ -3876,7 +3940,7 @@ const ut = class ut extends U {
         </select></label>`}
       </div>`)}
       <button type="button" class="spBtn" @click=${() => this.setValue("family_members", [...members, {name:"", entity:""}])}>+ Kind hinzufügen</button>
-      <div class="hint">Im kompakten Layout lassen sich drei oder mehr parallele Einträge aufklappen. Filter, Fachnamen und Farben gelten für alle Kinder. Persönliche Termine und einzelne Fachabweichungen bleiben nur in der Einzelansicht sichtbar.</div>`;
+      <div class="hint">Im kompakten Layout lassen sich drei oder mehr parallele Einträge aufklappen. Filter, Fachnamen und Farben gelten für alle Kinder. Termine kannst du einem Kind oder allen zuordnen. Einzelne Fachabweichungen bleiben der Einzelansicht vorbehalten.</div>`;
   }
   renderSourceSettings() {
     const t = this._config;
@@ -4279,7 +4343,7 @@ placeholder="sensor.stundenplan"
         ${(t.source_type ?? "manual") === "manual" ? this.renderSection("Manueller Stundenplan", "manual", this.renderManualRows()) : f}
         ${this.renderFilterSettings()}
         ${isFamilySource(t.source_type) ? this.renderSection("Fachnamen", "replacements", this._open.replacements ? this.renderSubjectAliases() : f) : this.renderDatedSettings("replace")}
-        ${isFamilySource(t.source_type) ? f : this.renderDatedSettings()}
+        ${this.renderDatedSettings()}
         ${this.renderHolidaySettings()}
 
         ${this.renderSection("Schrift & Abstände", "typography", d`
@@ -4883,14 +4947,14 @@ $([
 ], ht.prototype, "_open", 2);
 customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Xt);
 customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", ht);
-window.__STUNDENPLAN_CARD_VERSION = "v3.15.0";
+window.__STUNDENPLAN_CARD_VERSION = "v3.16.0";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.15.0 (marker: STUNDENPLAN_CARD_v3.15.0)",
+  description: "Stundenplan Card v3.16.0 (marker: STUNDENPLAN_CARD_v3.16.0)",
   preview: !0
 });
 export {

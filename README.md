@@ -30,6 +30,10 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
+> **Neu ab v3.16.0:** In der [Familienansicht](#für-beide-familienansichten)
+> kannst du eine gemeinsame A/B-Kennzeichnung aktivieren und Termine oder
+> Hinweise für ein einzelnes Kind oder alle Kinder eintragen.
+
 > **Neu ab v3.15.0:** Die [Familienansicht mit JSON](#familienansicht-mit-json)
 > zeigt die Wochenplan-Sensoren von Schulmanager Online direkt nebeneinander.
 > Die Stundenplan Suite ist dafür nicht nötig.
@@ -688,14 +692,31 @@ rolling_week_only: false
 
 #### Für beide Familienansichten
 
+![Woche A und B mit einer Arbeit für Mia und einem Schulfest für alle Kinder](docs/screenshots/familienansicht-termine.png)
+
+Unter **Datenquellen → A/B-Kennzeichnung für alle Kinder** kannst du festlegen,
+ob Woche A auf gerade oder ungerade Kalenderwochen fällt. Standardmäßig ist die
+Kennzeichnung aus. Sie gilt für die gesamte Karte und ändert die gelesenen Pläne
+nicht. Bei einem Wechsel von A nach B oder umgekehrt zeigt die Rolling-Ansicht
+die jeweilige Woche direkt am Schultag statt einmal über der Tabelle.
+
 Beim Tageswechsel **Nach der letzten Stunde** zählt die späteste sichtbare
 Stunde aller Kinder. Fehlt ein Plan, zeigt die betroffene Spalte **Kein Plan**.
 Abweichende Stundenzeiten stehen in getrennten Zeilen. Im kompakten Layout
 kannst du Listen mit mindestens drei parallelen Einträgen aufklappen.
 
-Fachnamen, Fachfarben und Kartenfilter gelten gemeinsam. Persönliche Termine,
-Hinweise und datumsbezogene Fachabweichungen werden nur in der Einzelansicht
-angezeigt. Bestehende Einzelkarten musst du nicht ändern.
+Fachnamen, Fachfarben und Kartenfilter gelten gemeinsam. Für einen manuellen
+Termin klickst du in der Editorvorschau auf die Stunde des Kindes. Kind,
+Datum und Stunde sind dann vorausgewählt. Unter **Für wen?** kannst du auch
+**Alle Kinder** wählen. Über **Termine und Hinweise eintragen → + Termin
+hinzufügen** kannst du Termine vorab anlegen. Sie erscheinen in den passenden
+Stunden, sobald der Plan vorliegt.
+
+Die Zuordnung folgt dem Wochensensor, nicht dem Anzeigenamen oder der
+Spaltenposition. Wechselst du den Sensor, ordne bestehende Termine neu zu.
+Termine der Einzelansicht bleiben getrennt. Kalender für Termine, externe
+Hinweisquellen und datumsbezogene Fachabweichungen bleiben der Einzelansicht
+vorbehalten.
 
 ------------------------------------------------------------------------
 

@@ -69,7 +69,7 @@ export function familyGrid(members, dates, views, buildRows) {
         (!view.data ? (view.pending ? 'Plan wird geladen.' : 'Keine Daten verfügbar.') : '');
     if (message) warnings.add(label + ': ' + message);
     else if (view.warning) warnings.add(label + ': ' + view.warning);
-    return { label, data: message ? null : view.data, weeks: new Map() };
+    return { entity, label, data: message ? null : view.data, weeks: new Map() };
   });
   for (const date of dates) {
     const stamp = dateKey(date);
@@ -104,9 +104,12 @@ export function familyGrid(members, dates, views, buildRows) {
         }
         if (!rows.has(rowId)) rows.set(rowId, row.break
           ? {break:true, time, start, end, label:row.label}
-          : {time, start, end, cells:[], cell_styles:[], cell_details:{}, subject_changes:{}});
-        if (row.break || !text) continue;
+          : {time, start, end, cells:[], cell_styles:[], cell_details:{}, subject_changes:{}, family_entities:[]});
+        if (row.break) continue;
         const target = rows.get(rowId);
+        // A matching period number alone does not mean this child has this time slot.
+        target.family_entities[col] = child.entity;
+        if (!text) continue;
         target.cells[col] = [target.cells[col], text].filter(Boolean).join('\n\n');
         target.cell_styles[col] = row.cell_styles?.[index] ?? target.cell_styles[col];
         for (const field of ['cell_details', 'subject_changes']) {
