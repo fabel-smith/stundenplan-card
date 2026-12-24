@@ -30,9 +30,9 @@ Stundenplan Suite an und kann den aktuellen Unterricht hervorheben.
 
 ## ✨ Features
 
-> **Neu ab v3.16.0:** In der [Familienansicht](#für-beide-familienansichten)
-> kannst du eine gemeinsame A/B-Kennzeichnung aktivieren und Termine oder
-> Hinweise für ein einzelnes Kind oder alle Kinder eintragen.
+> **Neu ab v3.16.1:** In der [Familienansicht](#für-beide-familienansichten)
+> erscheinen gemeinsame Termine einmal über alle Kinderspalten. Die gemeinsame
+> A/B-Kennzeichnung und Termine pro Kind sind seit v3.16.0 verfügbar.
 
 > **Neu ab v3.15.0:** Die [Familienansicht mit JSON](#familienansicht-mit-json)
 > zeigt die Wochenplan-Sensoren von Schulmanager Online direkt nebeneinander.
@@ -708,7 +708,10 @@ kannst du Listen mit mindestens drei parallelen Einträgen aufklappen.
 Fachnamen, Fachfarben und Kartenfilter gelten gemeinsam. Für einen manuellen
 Termin klickst du in der Editorvorschau auf die Stunde des Kindes. Kind,
 Datum und Stunde sind dann vorausgewählt. Unter **Für wen?** kannst du auch
-**Alle Kinder** wählen. Über **Termine und Hinweise eintragen → + Termin
+**Alle Kinder** wählen. Ein gemeinsamer Hinweis steht einmal unter den Fächern
+aller Kinder. Gibt es in dieser Stunde auch einen persönlichen Termin, fehlt
+ein Plan oder weichen die Zeiten ab, bleiben die Hinweise in den einzelnen
+Spalten. Über **Termine und Hinweise eintragen → + Termin
 hinzufügen** kannst du Termine vorab anlegen. Sie erscheinen in den passenden
 Stunden, sobald der Plan vorliegt.
 

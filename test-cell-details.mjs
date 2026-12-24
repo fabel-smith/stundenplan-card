@@ -9,8 +9,7 @@ import { isFamilySource } from './src/family-view.js';
 const code = fs.readFileSync('src/stundenplan-card.ts', 'utf8');
 const start = code.indexOf('  parseCellTriplet(');
 const end = code.indexOf('  renderCardLayout(', start);
-const js = transformSync('const methods = {' + code.slice(start, end)
-  .replace(/\n  renderCell\(/, ',\n  renderCell(') + '};', { loader: 'ts' }).code;
+const js = transformSync('const methods = new class {' + code.slice(start, end) + '};', { loader: 'ts' }).code;
 const d = (parts, ...values) => parts.reduce((out, part, i) =>
   out + part + (Array.isArray(values[i]) ? values[i].join('') : values[i] ?? ''), '');
 const methods = Function('d', 'yt', 'subjectColorStyle', 'findCellDetails', 'mergedCellTextKey', 'displaySubject', 'isFamilySource',

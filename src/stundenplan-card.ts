@@ -7,7 +7,7 @@ import { suiteFilterInfo, timetableSourceAttributes } from "./suite-filters.js";
 import { TimetableView, weekendOffset, weekKey, rowKey } from "./timetable-view.js";
 import { FamilyView, familyGrid, familyMembers, isFamilySource, jsonFamilyViews } from "./family-view.js";
 import { jsonFields } from "./family-json.js";
-import { familyTargets, familyNoteError, collectFamilyNotes, familyCellNotes } from "./family-notes.js";
+import { familyTargets, familyNoteError, collectFamilyNotes, familyCellNotes, sharedFamilyRows } from "./family-notes.js";
 import { normalizeCellDetails, findCellDetails } from "./cell-details.js";
 import cardBrandIcon from "./assets/icon-editor.png?inline";
 import { displaySubject, normalizeSubjectAliases } from "./subject-aliases.js";
@@ -1703,6 +1703,7 @@ const v = (D = class extends U {
     let tr = event.currentTarget.parentElement;
     for (let offset = 1; offset < span; offset++) {
       tr = tr?.nextElementSibling;
+      if (tr?.classList.contains("familyNotesRow")) tr = tr.nextElementSibling;
       if (tr && event.clientY >= tr.getBoundingClientRect().top) rowIndex++;
       else break;
     }
@@ -2141,6 +2142,14 @@ const v = (D = class extends U {
     return renderOne(filtered);
   }
 
+  renderCellNote(t, row, column, date, note) {
+    const editing = cardEditDialog(this);
+    return d`<div class="datedNote" style=${datedNoteStyle(note)}
+      title=${editing ? "Hinweis bearbeiten" : f}
+      role=${editing ? "button" : f} tabindex=${editing ? "0" : f}
+      @click=${event => this.handlePreviewNote(t, event, row, column, date, note)}
+      @keydown=${event => { if (editing && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); this.handlePreviewNote(t, event, row, column, date, note); } }}>${note.text}</div>`;
+  }
   renderCardLayout(t, vmOverride = null, popup = !1) {
     const family = isFamilySource(t.source_type);
     const u = this.getHeaderDaysFromEntity(t), s = this.getTodayIndex(t.days ?? [], u), vm = ((vmOverride ?? this._uiViewMode ?? t.view_mode ?? "week") + "").toString(), da = Number(t.days_ahead), daysAhead = Number.isFinite(da) ? Math.max(0, Math.min(6, Math.floor(da))) : 0, i = "1px solid var(--stundenplan-divider-color, var(--divider-color))", n = Lt(t.highlight_today_color ?? "", 0.12), o = Lt(t.highlight_current_color ?? "", 0.18), l = (t.highlight_current_text_color ?? "").toString().trim(), a = (t.highlight_current_time_text_color ?? "").toString().trim(), h = this.getWeekOffsetValue(t), sourceType = (t.source_type ?? "manual").toString(), showTimeColumn = t.show_time_column !== !1,
@@ -2178,6 +2187,7 @@ const v = (D = class extends U {
           const cell = this.getDatedCell(t, resolved ?? row, dayIndex, dateForColumn(visibleIndex), dated.entries);
           return cell.text + cell.notes.map(note => note.text).join(" ");
         }) : e,
+        sharedRows = family ? sharedFamilyRows(visibleRows, columnDates, span, dated.entries) : null,
         represented = new Set(),
         upcoming = (() => {
           if (family || !t.show_upcoming_notes) return [];
@@ -2271,10 +2281,11 @@ const v = (D = class extends U {
       }
       const m = y, W = m.cells ?? [], b = m.cell_styles ?? [], focusedRow = this.getManualRowForDate(t, m, rowIndex, focusDate), cellTime = (focusedRow?.cell_times ?? m.cell_times)?.[focusDayIndex] ?? null, displayTime = cellTime?.time || focusedRow?.time || m.time, displayStart = cellTime?.start || focusedRow?.start || m.start, displayEnd = cellTime?.end || focusedRow?.end || m.end, w = focusIsToday && !!displayStart && !!displayEnd && this.isNowBetween(displayStart, displayEnd), x = s >= 0 ? W[s] ?? "" : "", te = dated.entries.length ? this.getDatedCell(t, focusedRow ?? m, focusDayIndex, dateForColumn(focusVisibleIndex), dated.entries).text : s >= 0 ? this.filterCellText(x, t) : "", ee = family ? W.slice(focusDayIndex, focusDayIndex + span).every(cell => yt(this.filterCellText(cell, t))) : s >= 0 ? yt(te) : !1, pt = !(!!t.free_only_column_highlight && ee), __rng = mt(displayTime),
       timeParts = timeLabelParts(displayTime, displayStart, displayEnd), Et = timeParts.range;
+      const shared = sharedRows?.get(rowIndex);
       let gt = `--sp-hl:${o};`;
       return pt && t.highlight_current && w && (gt += "box-shadow: inset 0 0 0 9999px var(--sp-hl);"), pt && w && t.highlight_current_time_text && a && (gt += `color:${a};`), d`
                   <tr>
-                    ${showTimeColumn ? d`<td class="time" style=${gt}>
+                    ${showTimeColumn ? d`<td class="time" style=${gt} rowspan=${shared ? 2 : f}>
                       <div class="timeWrap">
                         <div class="timeSt">${timeParts.label}</div>
                         ${Et ? d`<div class="timeHm">${Et}</div>` : d``}
@@ -2284,7 +2295,9 @@ const v = (D = class extends U {
                     ${slots.map((orig, P) => { const rowForDay = this.getManualRowForDate(t, m, rowIndex, slotDates?.[P]), rowCells = rowForDay?.cells ?? W, rowStyles = rowForDay?.cell_styles ?? b;
         // Rolling can contain the same weekday twice; only the actual date is today.
         const isToday = slotDates[P] && this.fmtYMD(slotDates[P]) === this.fmtYMD(new Date());
+        const groupStart = P - P % span;
         const datedCell = this.getDatedCell(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), F = datedCell.text, I = rowStyles[orig] ?? null, G = t.highlight_today && isToday ? "today" : "", merge = t.merge_double_lessons ? mergedCellInfo(visibleRows, rowIndex, (candidate, candidateIndex) => {
+          if (sharedRows?.get(candidateIndex)?.has(groupStart)) return null;
           const resolved = this.getManualRowForDate(t, candidate, candidateIndex, slotDates?.[P]);
           const cell = this.getDatedCell(t, resolved ?? candidate, orig, dateForColumn(P), dated.entries);
           return { text: cell.text, notes: cell.notes, style: (resolved?.cell_styles ?? candidate?.cell_styles ?? [])[orig] ?? null,
@@ -2304,13 +2317,22 @@ const v = (D = class extends U {
           return !!start && !!end && this.isNowBetween(start, end);
         })(), cellCurrent = isToday && (w || mergedCurrent);
         const currentColor = pt && se && cellCurrent && t.highlight_current_text && l && (family || (s >= 0 && orig === s)) ? l : "";
-        return currentColor && (Ct += `color:${currentColor};`), d`<td ?data-day-start=${family && P > 0 && P % span === 0} class=${G} style=${Ct} rowspan=${merge.span} @mouseenter=${event => this.updatePreviewTooltip(t, event, m.family_entities?.[orig])} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span, grid?.rows)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${datedCell.notes.map(note => d`<div class="datedNote" style=${datedNoteStyle(note)}
-          title=${cardEditDialog(this) ? "Hinweis bearbeiten" : f}
-          role=${cardEditDialog(this) ? "button" : f} tabindex=${cardEditDialog(this) ? "0" : f}
-          @click=${event => this.handlePreviewNote(t, event, rowForDay ?? m, orig, dateForColumn(P), note)}
-          @keydown=${event => { if (cardEditDialog(this) && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); this.handlePreviewNote(t, event, rowForDay ?? m, orig, dateForColumn(P), note); } }}>${note.text}</div>`)}</td>`;
+        // Other dates and double lessons must span the extra note rows too.
+        const grouped = shared?.has(groupStart);
+        let rowSpan = merge.span;
+        if (!grouped && sharedRows?.size) {
+          for (let k = rowIndex; k < rowIndex + merge.span; k++) if (sharedRows.has(k)) rowSpan++;
+        }
+        return currentColor && (Ct += `color:${currentColor};`), d`<td ?data-day-start=${family && P > 0 && P % span === 0} class=${G} style=${Ct} rowspan=${rowSpan} @mouseenter=${event => this.updatePreviewTooltip(t, event, m.family_entities?.[orig])} @click=${(event) => this.handlePreviewCell(t, event, rowIndex, orig, dateForColumn(P), merge.span, grid?.rows)}>${this.renderCell(F, t, !!I, currentColor, changes, this.getDatedCellDetails(t, rowForDay ?? m, orig, dateForColumn(P), dated.entries), statusAppearance.colors)}${grouped ? f : datedCell.notes.map(note => this.renderCellNote(t, rowForDay ?? m, orig, dateForColumn(P), note))}</td>`;
       })}
                   </tr>
+                  ${shared ? d`<tr class="familyNotesRow">
+                    ${Array.from(shared, ([first, notes]) => d`<td colspan=${span} ?data-day-start=${first > 0}
+                      class=${t.highlight_today && dateKey(slotDates[first]) === dateKey(new Date()) ? "today" : ""}
+                      style=${`--sp-hl:${n};`}>
+                      ${notes.map(note => this.renderCellNote(t, m, first, slotDates[first], note))}
+                    </td>`)}
+                  </tr>` : f}
                 `;
     })}
             </tbody>
@@ -2496,9 +2518,10 @@ const v = (D = class extends U {
       background: var(--stundenplan-row-background, transparent);
     }
     /* A table row's height is a minimum; wrapped content can still grow. */
-    tbody tr:not(.break):not(.nodata) {
+    tbody tr:not(.break):not(.nodata):not(.familyNotesRow) {
       height: var(--stundenplan-row-height, auto);
     }
+    .familyNotesRow .datedNote:first-child { margin-top: 0; }
     .break .time {
       font-size: var(--stundenplan-font-size-time, inherit);
     }
@@ -4947,14 +4970,14 @@ $([
 ], ht.prototype, "_open", 2);
 customElements.get("stundenplan-card") || customElements.define("stundenplan-card", Xt);
 customElements.get("stundenplan-card-editor") || customElements.define("stundenplan-card-editor", ht);
-window.__STUNDENPLAN_CARD_VERSION = "v3.16.0";
+window.__STUNDENPLAN_CARD_VERSION = "v3.16.1";
 console.info("Stundenplan Card loaded:", window.__STUNDENPLAN_CARD_VERSION);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "stundenplan-card",
   name: "Stundenplan Card",
-  description: "Stundenplan Card v3.16.0 (marker: STUNDENPLAN_CARD_v3.16.0)",
+  description: "Stundenplan Card v3.16.1 (marker: STUNDENPLAN_CARD_v3.16.1)",
   preview: !0
 });
 export {

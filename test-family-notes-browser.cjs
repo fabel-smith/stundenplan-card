@@ -15,7 +15,7 @@ module.exports = async (browser, url) => {
         dialog.style.cssText='display:flex;gap:12px;width:1080px';
         const host=dialog.attachShadow({mode:'open'});
         const rows=[{time:'1.',start:'08:00',end:'08:45',Mo:'Ma',Di:'Ku'},
-          {time:'2.',start:'08:50',end:'09:35',Mo:'Mu',Di:'En'}];
+          {time:'2.',start:'08:50',end:'09:35',Mo:'Ma',Di:'En'}];
         const state={state:'KW 48 (2026-11-23)',attributes:{view_service:1,plan:rows.map(r=>({...r,Stunde:r.time}))}};
         const hass={states:{'sensor.a':state,'sensor.b':state},
           async callWS({service_data:{dates}}) {
@@ -26,7 +26,7 @@ module.exports = async (browser, url) => {
         ed.style.cssText='display:block;width:440px';
         card.style.cssText='display:block;width:600px';
         card.hass=hass;
-        card.setConfig({type:'custom:stundenplan-card',source_type,days:['Mo','Di'],
+        card.setConfig({type:'custom:stundenplan-card',source_type,days:['Mo','Di'],merge_double_lessons:false,
           family_members:[{name:'Ada',entity:'sensor.a'},{name:'Ben',entity:'sensor.b'}],
           dated_entries:[{match:'period',dates:['2026-11-23'],periods:[1],text:'Private Einzelkarte'}]});
         ed.hass=hass;
@@ -66,7 +66,20 @@ module.exports = async (browser, url) => {
       await cells.nth(6).click();
       await draft.getByLabel('Für wen?').selectOption({label:'Alle Kinder'});
       await save('Schulfest');
-      assert.deepEqual(await page.evaluate(()=>notes()),[['Arbeit'],['Arbeit'],[],[],[],[],['Schulfest'],['Schulfest']]);
+      assert.deepEqual(await page.evaluate(()=>notes()),[['Arbeit'],['Arbeit'],[],[],[],[],[],[],['Schulfest']]);
+      const joint = page.locator('stundenplan-card .familyNotesRow td');
+      assert.equal(await joint.getAttribute('colspan'),'2');
+      assert.equal(await cells.nth(4).getAttribute('rowspan'),'2');
+      await joint.locator('.datedNote').click();
+      assert.equal(await editor.locator('.datedEntry[open] [aria-label="Für wen?"]').inputValue(),'all');
+      await cells.nth(7).click();
+      assert.equal(await draft.getByLabel('Für wen?').inputValue(),'sensor.b');
+      await save('Bücher');
+      assert.equal(await joint.count(),0);
+      assert.deepEqual(await page.evaluate(()=>notes().slice(-2)),[['Schulfest'],['Schulfest','Bücher']]);
+      await editor.locator('[data-entry-index="3"] .datedRemove').click();
+      await joint.locator('.datedNote').press('Enter');
+      assert.equal(await editor.locator('.datedEntry[open] [aria-label="Für wen?"]').inputValue(),'all');
       await editor.locator('[data-entry-index="1"] .datedRemove').click();
       await page.evaluate(async()=>{
         const family_members=[...ed._config.family_members].reverse();
@@ -93,6 +106,24 @@ module.exports = async (browser, url) => {
       await setting.selectOption('off');
       assert.equal(await badge.count(),0);
       await setting.selectOption('even');
+      // A joint note in the first Tuesday row must not shift clicks in Monday's double lesson.
+      await page.evaluate(async()=>{
+        window.beforeDouble = ed._config;
+        const shared = ed._config.family_notes.find(n=>n.target==='all');
+        card.setConfig({...ed._config,merge_double_lessons:true,family_notes:[{...shared,periods:[1]}]});
+        ed.setConfig(card.config);
+        await card.updateComplete;
+        await ed.updateComplete;
+      });
+      assert.equal(await cells.first().getAttribute('rowspan'),'3');
+      const box = await cells.first().boundingBox();
+      await cells.first().click({position:{x:10,y:box.height-6}});
+      assert.equal(await draft.getByLabel('Für wen?').inputValue(),'sensor.a');
+      assert.equal(await page.evaluate(()=>ed._datedDraftEntry.periods.join(',')),'2');
+      await page.evaluate(async()=>{
+        ed.setConfig(window.beforeDouble);
+        await ed.updateComplete;
+      });
       await page.evaluate(async()=>{
         const family_members=[...ed._config.family_members].reverse();
         card.setConfig({...ed._config,family_members});
@@ -161,11 +192,25 @@ module.exports = async (browser, url) => {
       host.replaceChildren(card);
       await card.updateComplete;
     });
-    await page.getByText('Schulfest',{exact:true}).nth(2).waitFor();
+    await page.getByText('Schulfest',{exact:true}).waitFor();
     assert.deepEqual(await page.locator('.familyWeek').allTextContents(),['Woche A','Woche B']);
     assert.deepEqual(await page.locator('.datedNote').evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.closest('td').cellIndex])),
-      [['Mathearbeit',1],['Schulfest',4],['Schulfest',5],['Schulfest',6]]);
+      [['Mathearbeit',1],['Schulfest',0]]);
+    const shared = page.locator('.familyNotesRow td');
+    assert.equal(await shared.getAttribute('colspan'),'3');
+    const monday = await page.locator('thead th').getByText('Mo',{exact:false}).first().evaluate(n=>n.closest('th').getBoundingClientRect().left);
+    assert.ok(Math.abs((await shared.boundingBox()).x - monday) < 1);
     if (process.env.FAMILY_NOTES_SCREENSHOT) await page.locator('#editor').screenshot({path:process.env.FAMILY_NOTES_SCREENSHOT});
+    await page.evaluate(async()=>{
+      const card=document.querySelector('stundenplan-card');
+      const entry=card.config.family_notes[1];
+      card.setConfig({...card.config,show_time_column:false,display_mode:'compact',
+        family_notes:[{...entry,dates:['2026-11-27','2026-11-30']},{...entry,text:'Treffpunkt Aula'}]});
+      await card.updateComplete;
+    });
+    await shared.nth(1).waitFor();
+    assert.deepEqual(await shared.evaluateAll(cells=>cells.map(c=>[c.colSpan,...Array.from(c.querySelectorAll('.datedNote'),n=>n.textContent)])),
+      [[3,'Schulfest'],[3,'Schulfest','Treffpunkt Aula']]);
     assert.deepEqual(errors,[]);
     console.log('Family notes and week labels passed: Suite and JSON, shared and individual notes, reordering, navigation, parity, rolling and ISO year change.');
   } finally {await page.close();}
